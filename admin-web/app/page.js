@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "";
+const NON_ADMIN_MESSAGE = "this email is not registered for admin. contact the supervisor";
 
 // ── helpers ─────────────────────────────────────────────────────
 function toIsoOrNull(value) {
@@ -337,13 +338,25 @@ export default function HomePage() {
       return;
     }
     setAccessToken(token);
-    const body = await callApi("/api/auth/me", "GET", undefined, token);
-    setProfile(body.user);
-    await loadNotices(token);
-    await loadActiveAlert(token);
-    await loadIotStatus(token);
-    await loadBoards(token);
-    await loadNotifications(token);
+    try {
+      const body = await callApi("/api/auth/me", "GET", undefined, token);
+      setProfile(body.user);
+      await loadNotices(token);
+      await loadActiveAlert(token);
+      await loadIotStatus(token);
+      await loadBoards(token);
+      await loadNotifications(token);
+    } catch (authError) {
+      const message = authError?.message || "Login failed";
+      if (message.toLowerCase() === NON_ADMIN_MESSAGE) {
+        await supabase.auth.signOut();
+        setProfile(null);
+        setAccessToken("");
+        setError(NON_ADMIN_MESSAGE);
+        return;
+      }
+      throw authError;
+    }
   }
 
   useEffect(() => {
@@ -356,7 +369,11 @@ export default function HomePage() {
       .getSession()
       .then(({ data }) => {
         if (mounted && data?.session) {
-          hydrateFromSession(data.session).catch(() => {});
+          hydrateFromSession(data.session).catch(() => {
+            if (mounted) {
+              setError("Unable to restore session. Please login again.");
+            }
+          });
         }
       })
       .catch(() => {});
@@ -365,7 +382,9 @@ export default function HomePage() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
-        hydrateFromSession(session).catch(() => {});
+        hydrateFromSession(session).catch(() => {
+          setError("Unable to verify admin access. Please login again.");
+        });
       }
     });
 
@@ -440,8 +459,13 @@ export default function HomePage() {
       await loadNotifications(token);
     } catch (loginError) {
       const msg = loginError && loginError.message ? loginError.message : "Login failed";
+      if (msg.toLowerCase() === NON_ADMIN_MESSAGE) {
+        await supabase.auth.signOut();
+      }
       setError(
-        msg.toLowerCase().includes("invalid login credentials")
+        msg.toLowerCase() === NON_ADMIN_MESSAGE
+          ? NON_ADMIN_MESSAGE
+          : msg.toLowerCase().includes("invalid login credentials")
           ? "Invalid email or password. Please check your credentials."
           : msg
       );

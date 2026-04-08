@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "../../../../lib/server/auth";
 import { supabaseAdmin } from "../../../../lib/server/supabase";
 
+const NON_ADMIN_MESSAGE = "this email is not registered for admin. contact the supervisor";
+
 export async function GET(request) {
   const auth = await getAuthenticatedUser(request);
   if (auth.error) return auth.error;
@@ -10,21 +12,14 @@ export async function GET(request) {
     .from("profiles")
     .select("id,role,display_name")
     .eq("id", auth.user.id)
-    .single();
+    .maybeSingle();
 
   if (error) {
-    const defaultName = auth.user.email?.split("@")[0] || "Teacher";
-    const upsertResult = await supabaseAdmin
-      .from("profiles")
-      .upsert({ id: auth.user.id, role: "teacher", display_name: defaultName })
-      .select("id,role,display_name")
-      .single();
+    return NextResponse.json({ error: "Profile lookup failed" }, { status: 500 });
+  }
 
-    if (upsertResult.error) {
-      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-    }
-
-    data = upsertResult.data;
+  if (!data || data.role !== "admin") {
+    return NextResponse.json({ error: NON_ADMIN_MESSAGE }, { status: 403 });
   }
 
   return NextResponse.json({
