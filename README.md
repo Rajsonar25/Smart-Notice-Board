@@ -23,7 +23,8 @@ python agent.py
 ```
 
 ## Notes
-- Copy each `.env.example` to `.env` or `.env.local` before running production-like setup.
+- Use `.env.local` for real local values.
+- Keep `.env.example` checked in with empty placeholder values only.
 - This is scaffold-only baseline; full features will be implemented phase by phase.
 
 ## Supabase Admin Bootstrap

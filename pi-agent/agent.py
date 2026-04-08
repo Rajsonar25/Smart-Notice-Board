@@ -12,7 +12,8 @@ try:
 except Exception:
     GPIO = None
 
-load_dotenv()
+ENV_LOCAL_PATH = os.path.join(os.path.dirname(__file__), ".env.local")
+load_dotenv(dotenv_path=ENV_LOCAL_PATH)
 
 DEVICE_ID = os.getenv("DEVICE_ID", "pi-node-01")
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:3000")
