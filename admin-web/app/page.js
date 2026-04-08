@@ -1,0 +1,1681 @@
+﻿"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
+
+const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "";
+
+// ── helpers ─────────────────────────────────────────────────────
+function toIsoOrNull(value) {
+  return value ? new Date(value).toISOString() : null;
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getRelativeTime(timestamp) {
+  if (!timestamp) return "";
+  const now = new Date();
+  const past = new Date(timestamp);
+  const diffMs = now - past;
+  const diffMins = Math.floor(diffMs / 60000);
+  
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
+  return formatDate(timestamp);
+}
+
+function getNoticeStatus(notice) {
+  const now = Date.now();
+  if (!notice.is_active) return "inactive";
+  const startMs = notice.start_at ? new Date(notice.start_at).getTime() : null;
+  const endMs = notice.end_at ? new Date(notice.end_at).getTime() : null;
+  if (endMs && now > endMs) return "expired";
+  if (startMs && now < startMs) return "scheduled";
+  return "active";
+}
+
+const STATUS_STYLES = {
+  active: "bg-white text-black border border-gray-300",
+  scheduled: "bg-white text-black border border-gray-300",
+  expired: "bg-white text-black border border-gray-300",
+  inactive: "bg-white text-black border border-gray-300",
+};
+
+const PRIORITY_STYLES = {
+  3: { label: "High", bg: "bg-white text-black border border-gray-300" },
+  2: { label: "Medium", bg: "bg-white text-black border border-gray-300" },
+  1: { label: "Low", bg: "bg-white text-black border border-gray-300" },
+};
+
+// ── inline SVG icons ─────────────────────────────────────────────
+function BellIcon({ className }) {
+  return (
+    <svg className={className || "h-5 w-5"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+    </svg>
+  );
+}
+
+function FileIcon({ className }) {
+  return (
+    <svg className={className || "h-5 w-5"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    </svg>
+  );
+}
+
+function FireIcon({ className }) {
+  return (
+    <svg className={className || "h-5 w-5"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.586 7.273 19.837 9.525 20 13.5 17.657 18.657zM9.879 16.121A3 3 0 1012.015 11L11 14H9l-.879 2.121z" />
+    </svg>
+  );
+}
+
+function CheckIcon({ className }) {
+  return (
+    <svg className={className || "h-4 w-4"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+  );
+}
+
+function RefreshIcon({ className }) {
+  return (
+    <svg className={className || "h-4 w-4"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+    </svg>
+  );
+}
+
+function XIcon({ className }) {
+  return (
+    <svg className={className || "h-4 w-4"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+    </svg>
+  );
+}
+
+// ── main component ───────────────────────────────────────────────
+export default function HomePage() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [successMsg, setSuccessMsg] = useState("");
+  const [error, setError] = useState("");
+  const [profile, setProfile] = useState(null);
+  const [accessToken, setAccessToken] = useState("");
+  const [notices, setNotices] = useState([]);
+  const [boards, setBoards] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [activeAlert, setActiveAlert] = useState(null);
+  const [alertMode, setAlertMode] = useState("normal");
+  const [iotDevices, setIotDevices] = useState([]);
+  const [alertMessage, setAlertMessage] = useState("");
+  const [alertLoading, setAlertLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("notices");
+  const [editingId, setEditingId] = useState("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState("");
+  const [imageUploadName, setImageUploadName] = useState("");
+  const [form, setForm] = useState({
+    title: "",
+    content: "",
+    noticeType: "text",
+    imageUrl: "",
+    targetYears: [2, 3, 4],
+    targetBoards: [],
+    priority: 2,
+    startAt: "",
+    endAt: "",
+  });
+  const [refreshing, setRefreshing] = useState({
+    notices: false,
+    boards: false,
+    iot: false,
+    notifications: false
+  });
+  const [emergencyFilters, setEmergencyFilters] = useState({
+    iotStates: ["online", "offline"],
+    boardStates: ["online", "offline"],
+    notificationTypes: [],
+  });
+
+  async function handleClearAllNotices() {
+    if (!window.confirm("Are you sure you want to delete ALL notices? This action cannot be undone.")) {
+      return;
+    }
+    setError("");
+    try {
+      await callApi("/api/notices", "DELETE");
+      await loadNotices(accessToken);
+      showSuccess("All notices deleted.");
+    } catch (deleteError) {
+      setError(deleteError.message || "Unable to delete all notices");
+    }
+  }
+  const [saving, setSaving] = useState(false);
+
+  const stats = useMemo(() => {
+    const total = notices.length;
+    const active = notices.filter((n) => getNoticeStatus(n) === "active").length;
+    const scheduled = notices.filter((n) => getNoticeStatus(n) === "scheduled").length;
+    const expired = notices.filter((n) => getNoticeStatus(n) === "expired").length;
+    return { total, active, scheduled, expired };
+  }, [notices]);
+
+  const notificationTypes = useMemo(() => {
+    return Array.from(
+      new Set(
+        notifications
+          .map((item) => item.type || item.event_type || "event")
+          .filter(Boolean)
+      )
+    );
+  }, [notifications]);
+
+  const filteredIotDevices = useMemo(() => {
+    return iotDevices.filter((device) => {
+      const lastSeenMs = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
+      const isOffline = !lastSeenMs || Date.now() - lastSeenMs > 60 * 1000;
+      const status = isOffline ? "offline" : "online";
+      return emergencyFilters.iotStates.includes(status);
+    });
+  }, [iotDevices, emergencyFilters.iotStates]);
+
+  const filteredBoards = useMemo(() => {
+    return boards.filter((board) => {
+      const lastSeenMs = board.last_seen ? new Date(board.last_seen).getTime() : 0;
+      const isOffline = !lastSeenMs || Date.now() - lastSeenMs > 60 * 1000;
+      const status = isOffline ? "offline" : "online";
+      return emergencyFilters.boardStates.includes(status);
+    });
+  }, [boards, emergencyFilters.boardStates]);
+
+  const filteredNotifications = useMemo(() => {
+    const activeTypes = emergencyFilters.notificationTypes;
+    return notifications.filter((item) => {
+      if (!activeTypes.length) {
+        return true;
+      }
+      const itemType = item.type || item.event_type || "event";
+      return activeTypes.includes(itemType);
+    });
+  }, [notifications, emergencyFilters.notificationTypes]);
+
+  useEffect(() => {
+    setEmergencyFilters((prev) => ({
+      ...prev,
+      notificationTypes: prev.notificationTypes.filter((type) => notificationTypes.includes(type)),
+    }));
+  }, [notificationTypes]);
+
+  function showSuccess(msg) {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(""), 3500);
+  }
+
+  const callApi = useCallback(
+    async (path, method, body, token) => {
+      const tok = token || accessToken;
+      const m = method || "GET";
+      const res = await fetch(`${backendUrl}${path}`, {
+        method: m,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tok}`,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || "Request failed");
+      return payload;
+    },
+    [accessToken]
+  );
+
+  const loadNotices = useCallback(
+    async (token) => {
+      setRefreshing(prev => ({ ...prev, notices: true }));
+      try {
+        const payload = await callApi("/api/notices", "GET", undefined, token);
+        setNotices(payload.notices || []);
+      } finally {
+        setRefreshing(prev => ({ ...prev, notices: false }));
+      }
+    },
+    [callApi]
+  );
+
+  const loadActiveAlert = useCallback(
+    async (token) => {
+      try {
+        const payload = await callApi("/api/alerts/active", "GET", undefined, token);
+        setAlertMode(payload.mode || "normal");
+        setActiveAlert(payload.alert || null);
+      } catch {
+        // non-critical
+      }
+    },
+    [callApi]
+  );
+
+  const loadIotStatus = useCallback(
+    async (token) => {
+      setRefreshing(prev => ({ ...prev, iot: true }));
+      try {
+        const payload = await callApi("/api/iot/status", "GET", undefined, token);
+        setIotDevices(payload.devices || []);
+      } catch {
+        setIotDevices([]);
+      } finally {
+        setRefreshing(prev => ({ ...prev, iot: false }));
+      }
+    },
+    [callApi]
+  );
+
+  const loadBoards = useCallback(
+    async (token) => {
+      setRefreshing(prev => ({ ...prev, boards: true }));
+      try {
+        const payload = await callApi("/api/boards", "GET", undefined, token);
+        setBoards(payload.boards || []);
+      } catch {
+        setBoards([]);
+      } finally {
+        setRefreshing(prev => ({ ...prev, boards: false }));
+      }
+    },
+    [callApi]
+  );
+
+  const loadNotifications = useCallback(
+    async (token) => {
+      setRefreshing(prev => ({ ...prev, notifications: true }));
+      try {
+        const payload = await callApi("/api/notifications?limit=25", "GET", undefined, token);
+        setNotifications(payload.notifications || []);
+      } catch {
+        setNotifications([]);
+      } finally {
+        setRefreshing(prev => ({ ...prev, notifications: false }));
+      }
+    },
+    [callApi]
+  );
+
+  function resetForm() {
+    setForm({
+      title: "",
+      content: "",
+      noticeType: "text",
+      imageUrl: "",
+      targetYears: [2, 3, 4],
+      targetBoards: [],
+      priority: 2,
+      startAt: "",
+      endAt: "",
+    });
+    setEditingId("");
+    setImageUploadName("");
+  }
+
+  async function hydrateFromSession(session) {
+    const token = session?.access_token;
+    if (!token) {
+      return;
+    }
+    setAccessToken(token);
+    const body = await callApi("/api/auth/me", "GET", undefined, token);
+    setProfile(body.user);
+    await loadNotices(token);
+    await loadActiveAlert(token);
+    await loadIotStatus(token);
+    await loadBoards(token);
+    await loadNotifications(token);
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    if (!isSupabaseConfigured) {
+      return;
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (mounted && data?.session) {
+          hydrateFromSession(data.session).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        hydrateFromSession(session).catch(() => {});
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription?.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!profile || !accessToken) {
+      return;
+    }
+
+    loadBoards(accessToken).catch(() => {});
+    const interval = setInterval(() => {
+      loadBoards(accessToken).catch(() => {});
+    }, 15000);
+
+    return () => clearInterval(interval);
+  }, [profile, accessToken, loadBoards]);
+
+  async function handleLocalImageUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file.");
+      return;
+    }
+
+    // Keep payload size reasonable for DB text storage.
+    if (file.size > 3 * 1024 * 1024) {
+      setError("Image is too large. Please choose an image under 3MB.");
+      return;
+    }
+
+    setError("");
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      setForm((prev) => ({ ...prev, noticeType: "image", imageUrl: dataUrl }));
+      setImageUploadName(file.name);
+    };
+    reader.onerror = () => {
+      setError("Unable to read the selected file.");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      if (!isSupabaseConfigured) {
+        throw new Error("Supabase env is missing. Create admin-web/.env.local from .env.example and restart.");
+      }
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) throw signInError;
+      const token = data.session && data.session.access_token;
+      if (!token) throw new Error("No access token returned");
+      setAccessToken(token);
+      const body = await callApi("/api/auth/me", "GET", undefined, token);
+      setProfile(body.user);
+      await loadNotices(token);
+      await loadActiveAlert(token);
+      await loadBoards(token);
+      await loadNotifications(token);
+    } catch (loginError) {
+      const msg = loginError && loginError.message ? loginError.message : "Login failed";
+      setError(
+        msg.toLowerCase().includes("invalid login credentials")
+          ? "Invalid email or password. Please check your credentials."
+          : msg
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleLogin() {
+    setError("");
+    try {
+      if (!isSupabaseConfigured) {
+        throw new Error("Supabase env is missing. Create admin-web/.env.local from .env.example and restart.");
+      }
+
+      const redirectTo = `${window.location.origin}`;
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+
+      if (oauthError) {
+        throw oauthError;
+      }
+    } catch (authError) {
+      setError(authError?.message || "Google sign-in failed");
+    }
+  }
+
+  async function handleSubmitNotice(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      if (!form.title.trim()) throw new Error("Title is required");
+      const payload = {
+        title: form.title.trim(),
+        content: form.content.trim() || null,
+        noticeType: form.noticeType,
+        imageUrl: form.imageUrl.trim() || null,
+        targetYears: form.targetYears,
+        targetBoards: form.targetBoards,
+        priority: Number(form.priority) || 2,
+        startAt: toIsoOrNull(form.startAt),
+        endAt: toIsoOrNull(form.endAt),
+      };
+      if (editingId) {
+        await callApi("/api/notices/" + editingId, "PUT", payload);
+        showSuccess("Notice updated successfully.");
+      } else {
+        await callApi("/api/notices", "POST", payload);
+        showSuccess("Notice created and published.");
+      }
+      await loadNotices(accessToken);
+      resetForm();
+    } catch (submitError) {
+      setError(submitError.message || "Unable to save notice");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleEditNotice(notice) {
+    setEditingId(notice.id);
+    setForm({
+      title: notice.title || "",
+      content: notice.content || "",
+      noticeType: notice.notice_type || "text",
+      imageUrl: notice.image_url || "",
+      targetYears: notice.target_years?.length ? notice.target_years : [2, 3, 4],
+      targetBoards: notice.target_board_ids?.length ? notice.target_board_ids : [],
+      priority: notice.priority || 2,
+      startAt: notice.start_at ? new Date(notice.start_at).toISOString().slice(0, 16) : "",
+      endAt: notice.end_at ? new Date(notice.end_at).toISOString().slice(0, 16) : "",
+    });
+    setImageUploadName("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleDeleteNotice(id) {
+    setError("");
+    try {
+      await callApi("/api/notices/" + id, "DELETE");
+      setDeleteConfirmId("");
+      await loadNotices(accessToken);
+      showSuccess("Notice deleted.");
+    } catch (deleteError) {
+      setError(deleteError.message || "Unable to delete notice");
+    }
+  }
+
+  async function handleTriggerAlert(event) {
+    event.preventDefault();
+    setAlertLoading(true);
+    setError("");
+    try {
+      await callApi("/api/alerts/manual", "POST", {
+        message: alertMessage.trim() || "Manual emergency. Please stand by for further instructions.",
+      });
+      setAlertMessage("");
+      await loadActiveAlert(accessToken);
+      showSuccess("Emergency alert triggered on all displays.");
+    } catch (err) {
+      setError(err.message || "Failed to trigger emergency alert");
+    } finally {
+      setAlertLoading(false);
+    }
+  }
+
+  async function handleResolveAlert(id) {
+    setAlertLoading(true);
+    setError("");
+    try {
+      await callApi("/api/alerts/" + id + "/resolve", "POST");
+      await loadActiveAlert(accessToken);
+      showSuccess("Alert resolved. Displays returned to normal.");
+    } catch (err) {
+      setError(err.message || "Failed to resolve alert");
+    } finally {
+      setAlertLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    setProfile(null);
+    setAccessToken("");
+    setNotices([]);
+    resetForm();
+    setActiveAlert(null);
+    setAlertMode("normal");
+  }
+
+  // ── Login screen ─────────────────────────────────────────────
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-white p-4 lg:p-8">
+        <div className="mx-auto grid min-h-[90vh] w-full max-w-7xl grid-cols-1 gap-6 lg:grid-cols-2">
+          <section className="flex items-center justify-center lg:w-full lg:h-full">
+            <div className="w-full max-w-xl h-full flex flex-col justify-center">
+              <div className="mb-8 text-center lg:text-left">
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gray-200 shadow-lg lg:mx-0">
+                  <BellIcon className="h-8 w-8 text-gray-700" />
+                </div>
+                <h1 className="text-3xl font-bold text-black">Smart Notice Board</h1>
+                <p className="mt-2 text-gray-500">Admin Portal v2.0</p>
+              </div>
+
+              <div className="rounded-2xl border border-gray-300 bg-white p-8 shadow-2xl">
+                <h2 className="mb-6 text-lg font-semibold text-black">Sign in to continue</h2>
+                <form className="space-y-4" onSubmit={handleLogin}>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-500">Email address</label>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@school.edu"
+                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-black placeholder-gray-400 transition focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-500">Password</label>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-black placeholder-gray-400 transition focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-200"
+                    />
+                  </div>
+
+                  {error ? (
+                    <div className="rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 text-sm text-gray-700">
+                      {error}
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-lg bg-gray-200 px-4 py-2.5 font-semibold text-black shadow-lg transition hover:bg-gray-300 disabled:opacity-50"
+                  >
+                    {loading ? "Signing in…" : "Sign In"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-gray-100"
+                  >
+                    Continue with Google
+                  </button>
+                  <Link
+                    href="/display"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-2.5 text-center text-sm font-semibold text-gray-700 transition hover:bg-gray-200"
+                  >
+                    Open Public Display Board
+                  </Link>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <section className="hidden lg:flex lg:items-center lg:justify-center lg:w-full lg:h-full">
+            <div className="w-full max-w-xl h-full flex flex-col justify-center rounded-2xl border border-gray-300 bg-white p-10 text-center shadow-2xl">
+              <h2 className="text-xl font-bold text-black">Public Display Board</h2>
+              <p className="mt-3 text-sm leading-relaxed text-gray-500">
+                Open the live notice display in a separate tab for classroom screens and hallway kiosks.
+              </p>
+              <Link
+                href="/display"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-block rounded-lg border border-gray-300 bg-gray-100 px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-200"
+              >
+                Open Display Page
+              </Link>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Dashboard ────────────────────────────────────────────────
+  const initials = (profile.displayName || profile.email || "?").charAt(0).toUpperCase();
+
+  return (
+    <div className="min-h-screen bg-white text-black">
+      {/* Top Navbar */}
+      <nav className="sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-200 shadow-lg">
+              <BellIcon className="h-6 w-6 text-gray-700" />
+            </div>
+            <div className="leading-tight">
+              <p className="text-lg font-bold text-black">Smart Notice Board</p>
+              <p className="text-xs text-gray-500">Admin Panel</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Link
+              href="/display"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-200"
+            >
+              Open Display
+            </Link>
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-medium text-black">{profile.displayName || profile.email}</p>
+              <p className="text-xs capitalize text-gray-500">{profile.role}</p>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-200 text-lg font-bold text-gray-700 shadow-sm">
+              {initials}
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-200"
+            >
+              Logout
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Toast notification */}
+      {successMsg ? (
+        <div className="fixed bottom-6 right-6 z-50 flex animate-slide-up items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-medium text-white shadow-xl">
+          <CheckIcon className="h-4 w-4" />
+          {successMsg}
+          <button onClick={() => setSuccessMsg("")} className="ml-2 hover:text-emerald-200">
+            <XIcon className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      <main className="mx-auto max-w-7xl px-4 py-8">
+        {/* Tab switcher */}
+        <div className="mb-8 flex w-fit gap-2 rounded-xl bg-white p-1 shadow-lg">
+          <button
+            type="button"
+            onClick={() => setActiveTab("notices")}
+            className={`flex items-center gap-2 rounded-lg px-6 py-3 text-base font-semibold transition-all ${
+              activeTab === "notices" 
+                ? "bg-gray-200 text-black shadow-md" 
+                : "text-gray-500 hover:bg-gray-100 hover:text-black"
+            }`}
+          >
+            <FileIcon className="h-5 w-5" />
+            Notices
+          </button>
+          <button
+            type="button"
+            onClick={() => { 
+              setActiveTab("emergency"); 
+              loadActiveAlert(accessToken); 
+              loadIotStatus(accessToken); 
+              loadBoards(accessToken); 
+              loadNotifications(accessToken); 
+            }}
+            className={`flex items-center gap-2 rounded-lg px-6 py-3 text-base font-semibold transition-all ${
+              activeTab === "emergency" 
+                ? "bg-gray-200 text-black shadow-md" 
+                : "text-gray-500 hover:bg-gray-100 hover:text-black"
+            }`}
+          >
+            <FireIcon className="h-5 w-5" />
+            Emergency
+            {alertMode !== "normal" && (
+              <span className="ml-0.5 flex h-2 w-2">
+                <span className="absolute inline-flex h-2 w-2 animate-ping rounded-full bg-rose-400 opacity-75"></span>
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500"></span>
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Global error banner */}
+        {error ? (
+          <div className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError("")} className="flex-shrink-0 font-semibold hover:underline">
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+
+        {/* NOTICES TAB */}
+        {activeTab === "notices" ? (
+          <div className="space-y-6">
+            {/* Stats row */}
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {[
+                { label: "Total Notices", value: stats.total, icon: "📋", color: "text-slate-700", bg: "bg-white" },
+                { label: "Active Now", value: stats.active, icon: "✅", color: "text-emerald-700", bg: "bg-emerald-50" },
+                { label: "Scheduled", value: stats.scheduled, icon: "⏰", color: "text-blue-700", bg: "bg-blue-50" },
+                { label: "Expired", value: stats.expired, icon: "⌛", color: "text-slate-500", bg: "bg-slate-50" },
+              ].map((stat) => (
+                <div key={stat.label} className={`${stat.bg} rounded-2xl border border-slate-200 p-5 shadow-sm transition-all hover:shadow-md`}>
+                  <div className="flex items-start justify-between">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{stat.label}</p>
+                    <span className="text-lg opacity-60">{stat.icon}</span>
+                  </div>
+                  <p className={`mt-1.5 text-3xl font-bold tabular-nums ${stat.color}`}>{stat.value}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Create / Edit form */}
+            <div className="rounded-3xl bg-white p-8 shadow-xl border border-indigo-100">
+              <h2 className="mb-2 text-2xl font-bold text-slate-900 tracking-tight">
+                {editingId ? "✏️ Edit Notice" : "📝 Create New Notice"}
+              </h2>
+              <p className="mb-6 text-base text-indigo-600">
+                {editingId ? "Update the details below and save." : "Fill in the details to publish a notice on the display board."}
+              </p>
+              <form className="space-y-6" onSubmit={handleSubmitNotice}>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                    placeholder="Enter a clear, descriptive title…"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition"
+                  />
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">Notice Type</label>
+                    <div className="flex gap-2">
+                      {["text", "image"].map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          className={`flex-1 px-4 py-2 rounded-xl font-semibold text-sm capitalize transition-all ${
+                            form.noticeType === type 
+                              ? "bg-gray-200 text-black shadow-md" 
+                              : "bg-white text-gray-500 hover:bg-gray-100 hover:text-black"
+                          }`}
+                          onClick={() => setForm((p) => ({ ...p, noticeType: type }))}
+                        >
+                          {type}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <fieldset>
+                      <legend className="block text-sm font-semibold text-slate-700 mb-1.5">Priority</legend>
+                      <p className="mb-2 text-xs text-slate-500">Choose one priority level. High is highlighted first on display screens.</p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {[
+                        { value: 3, label: "High", helper: "Urgent announcements" },
+                        { value: 2, label: "Medium", helper: "Important updates" },
+                        { value: 1, label: "Low", helper: "General information" }
+                      ].map((p) => (
+                        <label
+                          key={p.value}
+                          className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
+                            form.priority === p.value 
+                              ? "border-slate-700 bg-slate-100 shadow-sm" 
+                              : "border-slate-200 bg-white hover:bg-slate-50"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="priority"
+                            className="h-4 w-4 accent-slate-700"
+                            checked={form.priority === p.value}
+                            onChange={() => setForm((prev) => ({ ...prev, priority: p.value }))}
+                          />
+                          <div className="mt-1.5">
+                            <p className="text-sm font-semibold text-slate-800">{p.label}</p>
+                            <p className="text-xs text-slate-500">{p.helper}</p>
+                          </div>
+                        </label>
+                      ))}
+                      </div>
+                    </fieldset>
+                  </div>
+                </div>
+
+                {form.noticeType === "image" && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-1.5">Image URL</label>
+                      <input
+                        type="text"
+                        value={form.imageUrl}
+                        onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                        placeholder="https://…"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-1.5">Or Upload From Local Machine</label>
+                      <div className="relative">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleLocalImageUpload}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                        />
+                      </div>
+                      {imageUploadName && (
+                        <p className="mt-1 text-xs text-emerald-600">✓ Selected: {imageUploadName}</p>
+                      )}
+                    </div>
+                    {form.imageUrl && (
+                      <div className="mt-3 rounded-xl border border-slate-200 p-4 bg-slate-50">
+                        <p className="text-xs text-slate-500 mb-2">Preview:</p>
+                        <img src={form.imageUrl} alt="Preview" className="max-h-48 w-full rounded-lg object-contain bg-white" />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">Content</label>
+                  <textarea
+                    value={form.content}
+                    onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
+                    placeholder="Notice details (optional)…"
+                    rows={4}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <fieldset>
+                      <legend className="block text-sm font-semibold text-slate-700 mb-1.5">Target Year(s)</legend>
+                      <p className="mb-2 text-xs text-slate-500">Tick one or more years. If nothing stays selected, all years are auto-selected.</p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {[2, 3, 4].map((yr) => {
+                        const checked = form.targetYears.includes(yr);
+                        const label = yr === 2 ? "2nd" : yr === 3 ? "3rd" : "4th";
+                        return (
+                          <label
+                            key={yr}
+                            className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
+                              checked 
+                                ? "border-slate-700 bg-slate-100 shadow-sm" 
+                                : "border-slate-200 bg-white hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-sm font-semibold text-slate-800">{label} Year</span>
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 accent-slate-700"
+                                checked={checked}
+                                onChange={() => {
+                                  setForm((prev) => {
+                                    const current = new Set(prev.targetYears);
+                                    if (checked) {
+                                      current.delete(yr);
+                                    } else {
+                                      current.add(yr);
+                                    }
+                                    const arr = Array.from(current).sort((a, b) => a - b);
+                                    return { ...prev, targetYears: arr.length ? arr : [2, 3, 4] };
+                                  });
+                                }}
+                              />
+                            </div>
+                          </label>
+                        );
+                      })}
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-sm font-semibold text-slate-700">Target Board(s)</label>
+                      <button
+                        type="button"
+                        onClick={() => loadBoards(accessToken)}
+                        className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+                      >
+                        <RefreshIcon className="h-3 w-3" />
+                        Refresh
+                      </button>
+                    </div>
+                    <p className="mb-2 text-xs text-slate-500">Tick board checkboxes to target specific screens. Leave unticked to show on all boards.</p>
+                    {boards.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                        No registered boards yet. This notice will be shown on all boards.
+                      </p>
+                    ) : (
+                      <div className="max-h-44 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3">
+                        {boards.map((board) => {
+                          const checked = form.targetBoards.includes(board.board_id);
+                          return (
+                            <label
+                              key={board.board_id}
+                              className={`flex w-full cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm font-medium transition-all ${
+                                checked 
+                                  ? "border-slate-700 bg-slate-100 text-slate-900" 
+                                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                              }`}
+                            >
+                              <div className="min-w-0 pr-3">
+                                <p className="truncate font-semibold">{board.name || board.board_id}</p>
+                                <p className="truncate text-xs text-slate-500">{board.board_id}</p>
+                              </div>
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 flex-shrink-0 accent-slate-700"
+                                checked={checked}
+                                onChange={() => {
+                                  setForm((prev) => {
+                                    const current = new Set(prev.targetBoards);
+                                    if (checked) {
+                                      current.delete(board.board_id);
+                                    } else {
+                                      current.add(board.board_id);
+                                    }
+                                    return { ...prev, targetBoards: Array.from(current) };
+                                  });
+                                }}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      No board selected = visible on all boards
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                      Schedule Start <span className="font-normal text-slate-400">(blank = now)</span>
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={form.startAt}
+                      onChange={(e) => setForm((p) => ({ ...p, startAt: e.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                      Schedule End <span className="font-normal text-slate-400">(blank = no expiry)</span>
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={form.endAt}
+                      onChange={(e) => setForm((p) => ({ ...p, endAt: e.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-xl bg-gray-200 px-8 py-3 text-lg font-semibold text-black shadow-lg transition hover:bg-gray-300 hover:text-black disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {saving ? (
+                      <span className="flex items-center gap-2">
+                        <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                        </svg>
+                        Saving…
+                      </span>
+                    ) : editingId ? "Update Notice" : "Publish Notice"}
+                  </button>
+                  {editingId && (
+                    <button
+                      type="button"
+                      onClick={resetForm}
+                      className="rounded-xl border border-slate-300 px-8 py-3 text-lg font-semibold text-slate-600 transition hover:bg-slate-100"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
+
+            {/* Notices table */}
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-base font-semibold text-slate-800">
+                    All Notices
+                  </h2>
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                    {notices.length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => loadNotices(accessToken)}
+                    disabled={refreshing.notices}
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
+                  >
+                    <RefreshIcon className={`h-3.5 w-3.5 ${refreshing.notices ? 'animate-spin' : ''}`} />
+                    {refreshing.notices ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-500"
+                    onClick={handleClearAllNotices}
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              {notices.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+                  <FileIcon className="h-12 w-12 opacity-40" />
+                  <p className="mt-3 text-base font-medium">No notices yet</p>
+                  <p className="mt-1 text-sm">Create your first notice using the form above.</p>
+                </div>
+              ) : (
+                <div className="max-h-[500px] overflow-y-auto custom-scrollbar">
+                  <table className="min-w-full">
+                    <thead className="sticky top-0 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-6 py-3">Title & Content</th>
+                        <th className="px-4 py-3">Sender</th>
+                        <th className="px-4 py-3">Type</th>
+                        <th className="px-4 py-3">Priority</th>
+                        <th className="px-4 py-3">Year</th>
+                        <th className="px-4 py-3">Board</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Schedule</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {notices.map((notice) => {
+                        const status = getNoticeStatus(notice);
+                        const priorityStyle = PRIORITY_STYLES[notice.priority] || PRIORITY_STYLES[2];
+                        return (
+                          <tr key={notice.id} className="transition-colors hover:bg-slate-50">
+                            <td className="max-w-xs px-6 py-4">
+                              <p className="font-semibold text-slate-900">{notice.title}</p>
+                              {notice.content && (
+                                <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{notice.content}</p>
+                              )}
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className="text-sm text-slate-700">{notice.sender_name || "Unknown"}</span>
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-700">
+                                {notice.notice_type}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityStyle.bg}`}>
+                                {priorityStyle.label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4 text-xs text-slate-600">
+                              {(notice.target_years || [2, 3, 4]).join(", ")}
+                            </td>
+                            <td className="px-4 py-4 text-xs text-slate-600">
+                              {notice.target_board_ids?.length ? notice.target_board_ids.join(", ") : "All"}
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${STATUS_STYLES[status]}`}>
+                                {status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4 text-xs text-slate-500">
+                              {notice.start_at || notice.end_at ? (
+                                <div className="space-y-0.5">
+                                  {notice.start_at && <p>From: {formatDate(notice.start_at)}</p>}
+                                  {notice.end_at && <p>Until: {formatDate(notice.end_at)}</p>}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">Always visible</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditNotice(notice)}
+                                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:border-indigo-300"
+                                >
+                                  Edit
+                                </button>
+
+                                {deleteConfirmId === notice.id ? (
+                                  <div className="flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteNotice(notice.id)}
+                                      className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteConfirmId("")}
+                                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteConfirmId(notice.id)}
+                                    className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-50"
+                                  >
+                                    Delete
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {/* EMERGENCY TAB */}
+        {activeTab === "emergency" ? (
+          <div className="space-y-6">
+            {/* Current status card */}
+            <div
+              className={`rounded-2xl border p-6 shadow-lg transition-all ${
+                alertMode === "fire" 
+                  ? "bg-gradient-to-r from-rose-50 to-red-50 border-rose-200" 
+                  : alertMode === "manual" 
+                  ? "bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200" 
+                  : "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current System Status</p>
+                  <p className={`mt-1.5 text-3xl font-bold flex items-center gap-2 ${
+                    alertMode === "fire" ? "text-rose-700" : alertMode === "manual" ? "text-amber-700" : "text-emerald-700"
+                  }`}>
+                    {alertMode === "fire" && "🔥 FIRE ALERT ACTIVE"}
+                    {alertMode === "manual" && "⚠️ MANUAL EMERGENCY ACTIVE"}
+                    {alertMode === "normal" && "✅ All Clear — Normal Operations"}
+                    {alertMode !== "normal" && (
+                      <span className="flex h-3 w-3">
+                        <span className="absolute inline-flex h-3 w-3 animate-ping rounded-full bg-rose-400 opacity-75"></span>
+                        <span className="relative inline-flex h-3 w-3 rounded-full bg-rose-500"></span>
+                      </span>
+                    )}
+                  </p>
+                  {activeAlert?.message && (
+                    <p className="mt-2 text-base text-slate-600">{activeAlert.message}</p>
+                  )}
+                  {activeAlert?.created_at && (
+                    <p className="mt-1 text-sm text-slate-500">
+                      Alert started: {formatDate(activeAlert.created_at)} ({getRelativeTime(activeAlert.created_at)})
+                    </p>
+                  )}
+                </div>
+
+                {activeAlert && (
+                  <button
+                    type="button"
+                    disabled={alertLoading}
+                    onClick={() => handleResolveAlert(activeAlert.id)}
+                    className="rounded-xl bg-white px-6 py-3 text-sm font-semibold text-slate-700 shadow-sm border border-slate-200 transition hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50"
+                  >
+                    {alertLoading ? "Processing…" : "✓ Resolve & Clear Alert"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Trigger manual emergency */}
+            {alertMode === "normal" && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                  <span className="text-2xl">⚠️</span>
+                  Trigger Manual Emergency
+                </h2>
+                <p className="mt-1 mb-5 text-sm text-slate-500">
+                  Instantly broadcasts an emergency message to all connected display screens, overriding normal notices.
+                </p>
+                <form className="space-y-4" onSubmit={handleTriggerAlert}>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Emergency Message</label>
+                    <textarea
+                      value={alertMessage}
+                      onChange={(e) => setAlertMessage(e.target.value)}
+                      placeholder="e.g. Please evacuate the building immediately via the nearest emergency exits…"
+                      rows={3}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-200 transition resize-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={alertLoading}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-amber-500/30 transition hover:from-amber-500 hover:to-orange-500 disabled:opacity-50"
+                  >
+                    <FireIcon className="h-4 w-4" />
+                    {alertLoading ? "Triggering…" : "Trigger Emergency Alert"}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* IoT Device Status */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-slate-800">IoT Device Status</h2>
+                <button
+                  type="button"
+                  onClick={() => loadIotStatus(accessToken)}
+                  disabled={refreshing.iot}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
+                >
+                  <RefreshIcon className={`h-3.5 w-3.5 ${refreshing.iot ? 'animate-spin' : ''}`} />
+                  {refreshing.iot ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+              <fieldset className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <legend className="px-1 text-sm font-semibold text-slate-700">Filter Device State</legend>
+                <p className="mb-2 text-xs text-slate-500">Use checkboxes to include online or offline devices.</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[
+                    { value: "online", label: "Online" },
+                    { value: "offline", label: "Offline" },
+                  ].map((option) => {
+                    const checked = emergencyFilters.iotStates.includes(option.value);
+                    return (
+                      <label
+                        key={option.value}
+                        className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
+                          checked
+                            ? "border-slate-700 bg-slate-100 shadow-sm"
+                            : "border-slate-200 bg-white hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-sm font-semibold text-slate-800">{option.label}</span>
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-slate-700"
+                            checked={checked}
+                            onChange={() => {
+                              setEmergencyFilters((prev) => {
+                                const current = new Set(prev.iotStates);
+                                if (checked) {
+                                  current.delete(option.value);
+                                } else {
+                                  current.add(option.value);
+                                }
+                                const next = Array.from(current);
+                                return {
+                                  ...prev,
+                                  iotStates: next.length ? next : ["online", "offline"],
+                                };
+                              });
+                            }}
+                          />
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {!iotDevices.length ? (
+                <p className="text-sm text-slate-500 py-8 text-center">No heartbeat received yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-slate-50">
+                      <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
+                        <th className="py-3 px-4">Device</th>
+                        <th className="py-3 px-4">Last Seen</th>
+                        <th className="py-3 px-4">Sensor</th>
+                        <th className="py-3 px-4">Last Fire</th>
+                        <th className="py-3 px-4">State</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredIotDevices.map((device) => {
+                        const lastSeenMs = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
+                        const stale = !lastSeenMs || Date.now() - lastSeenMs > 60 * 1000;
+                        return (
+                          <tr key={device.device_id} className="hover:bg-slate-50">
+                            <td className="py-3 px-4 font-medium text-slate-800">{device.device_id}</td>
+                            <td className="py-3 px-4 text-slate-600">
+                              {device.last_seen_at ? (
+                                <span title={formatDate(device.last_seen_at)}>
+                                  {getRelativeTime(device.last_seen_at)}
+                                </span>
+                              ) : "-"}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600">{device.last_sensor_value ?? "-"}</td>
+                            <td className="py-3 px-4 text-slate-600">
+                              {device.last_fire_at ? (
+                                <span title={formatDate(device.last_fire_at)}>
+                                  {getRelativeTime(device.last_fire_at)}
+                                </span>
+                              ) : "-"}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                stale 
+                                  ? "bg-rose-100 text-rose-700" 
+                                  : "bg-emerald-100 text-emerald-700"
+                              }`}>
+                                {stale ? "Offline" : "Online"}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {!filteredIotDevices.length ? (
+                    <p className="py-5 text-center text-xs text-slate-500">No devices match the selected checkbox filters.</p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            {/* Display Board Status */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-slate-800">Display Board Status</h2>
+                <button
+                  type="button"
+                  onClick={() => loadBoards(accessToken)}
+                  disabled={refreshing.boards}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
+                >
+                  <RefreshIcon className={`h-3.5 w-3.5 ${refreshing.boards ? 'animate-spin' : ''}`} />
+                  {refreshing.boards ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+              <fieldset className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <legend className="px-1 text-sm font-semibold text-slate-700">Filter Board State</legend>
+                <p className="mb-2 text-xs text-slate-500">Use checkboxes to include online or offline boards.</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[
+                    { value: "online", label: "Online" },
+                    { value: "offline", label: "Offline" },
+                  ].map((option) => {
+                    const checked = emergencyFilters.boardStates.includes(option.value);
+                    return (
+                      <label
+                        key={option.value}
+                        className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
+                          checked
+                            ? "border-slate-700 bg-slate-100 shadow-sm"
+                            : "border-slate-200 bg-white hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-sm font-semibold text-slate-800">{option.label}</span>
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-slate-700"
+                            checked={checked}
+                            onChange={() => {
+                              setEmergencyFilters((prev) => {
+                                const current = new Set(prev.boardStates);
+                                if (checked) {
+                                  current.delete(option.value);
+                                } else {
+                                  current.add(option.value);
+                                }
+                                const next = Array.from(current);
+                                return {
+                                  ...prev,
+                                  boardStates: next.length ? next : ["online", "offline"],
+                                };
+                              });
+                            }}
+                          />
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {!boards.length ? (
+                <p className="text-sm text-slate-500 py-8 text-center">No board has registered yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-slate-50">
+                      <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
+                        <th className="py-3 px-4">Board</th>
+                        <th className="py-3 px-4">Location</th>
+                        <th className="py-3 px-4">Last Seen</th>
+                        <th className="py-3 px-4">State</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredBoards.map((board) => {
+                        const lastSeenMs = board.last_seen ? new Date(board.last_seen).getTime() : 0;
+                        const stale = !lastSeenMs || Date.now() - lastSeenMs > 60 * 1000;
+                        return (
+                          <tr key={board.board_id} className="hover:bg-slate-50">
+                            <td className="py-3 px-4 font-medium text-slate-800">{board.name || board.board_id}</td>
+                            <td className="py-3 px-4 text-slate-600">{board.location || "-"}</td>
+                            <td className="py-3 px-4 text-slate-600">
+                              {board.last_seen ? (
+                                <span title={formatDate(board.last_seen)}>
+                                  {getRelativeTime(board.last_seen)}
+                                </span>
+                              ) : "-"}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                stale 
+                                  ? "bg-rose-100 text-rose-700" 
+                                  : "bg-emerald-100 text-emerald-700"
+                              }`}>
+                                {stale ? "Offline" : "Online"}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {!filteredBoards.length ? (
+                    <p className="py-5 text-center text-xs text-slate-500">No boards match the selected checkbox filters.</p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            {/* Recent Notifications */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-slate-800">Recent Notifications</h2>
+                <button
+                  type="button"
+                  onClick={() => loadNotifications(accessToken)}
+                  disabled={refreshing.notifications}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
+                >
+                  <RefreshIcon className={`h-3.5 w-3.5 ${refreshing.notifications ? 'animate-spin' : ''}`} />
+                  {refreshing.notifications ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+              {notificationTypes.length ? (
+                <fieldset className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <legend className="px-1 text-sm font-semibold text-slate-700">Filter Notification Type</legend>
+                  <p className="mb-2 text-xs text-slate-500">Tick one or more types. If none are selected, all types are shown.</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {notificationTypes.map((type) => {
+                      const checked = emergencyFilters.notificationTypes.includes(type);
+                      return (
+                        <label
+                          key={type}
+                          className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
+                            checked
+                              ? "border-slate-700 bg-slate-100 shadow-sm"
+                              : "border-slate-200 bg-white hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="truncate text-sm font-semibold capitalize text-slate-800">{type}</span>
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-slate-700"
+                              checked={checked}
+                              onChange={() => {
+                                setEmergencyFilters((prev) => {
+                                  const current = new Set(prev.notificationTypes);
+                                  if (checked) {
+                                    current.delete(type);
+                                  } else {
+                                    current.add(type);
+                                  }
+                                  return { ...prev, notificationTypes: Array.from(current) };
+                                });
+                              }}
+                            />
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ) : null}
+              {!notifications.length ? (
+                <p className="text-sm text-slate-500 py-8 text-center">No notifications yet.</p>
+              ) : (
+                <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar">
+                  {filteredNotifications.map((item) => (
+                    <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4 hover:shadow-sm transition">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-slate-800">{item.message}</p>
+                          <div className="mt-2 flex items-center gap-2">
+                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
+                              {item.type || item.event_type || "event"}
+                            </span>
+                            <span className="text-xs text-slate-400" title={formatDate(item.created_at)}>
+                              {getRelativeTime(item.created_at)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {!filteredNotifications.length ? (
+                    <p className="py-3 text-center text-xs text-slate-500">No notifications match the selected checkbox filters.</p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            {/* Info grid */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[
+                {
+                  icon: "🔥",
+                  title: "Fire Alert",
+                  bg: "bg-gradient-to-br from-rose-50 to-red-50 border-rose-200",
+                  desc: "Triggered automatically by IoT sensors. Highest priority — overrides everything.",
+                },
+                {
+                  icon: "⚠️",
+                  title: "Manual Emergency",
+                  bg: "bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200",
+                  desc: "Triggered by admin from this panel. Broadcasts custom message instantly.",
+                },
+                {
+                  icon: "📋",
+                  title: "Normal Mode",
+                  bg: "bg-gradient-to-br from-emerald-50 to-green-50 border-emerald-200",
+                  desc: "Displays scheduled notices in order. Expired notices are hidden automatically.",
+                },
+              ].map((item) => (
+                <div key={item.title} className={`rounded-2xl border p-5 shadow-sm ${item.bg}`}>
+                  <p className="text-3xl mb-2">{item.icon}</p>
+                  <p className="font-semibold text-slate-800">{item.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </main>
+
+      {/* Add custom scrollbar styles */}
+      <style jsx global>{`
+        @keyframes slide-up {
+          from {
+            transform: translateY(100%);
+            opacity: 0;
+          }
+          to {
+            transform: translateY(0);
+            opacity: 1;
+          }
+        }
+        
+        .animate-slide-up {
+          animation: slide-up 0.3s ease-out;
+        }
+      `}</style>
+    </div>
+  );
+}

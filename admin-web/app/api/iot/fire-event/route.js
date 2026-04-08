@@ -1,0 +1,80 @@
+import { NextResponse } from "next/server";
+import { getActiveDisplayState } from "../../../../lib/server/priority";
+import { supabaseAdmin } from "../../../../lib/server/supabase";
+
+function validateDeviceKey(request) {
+  const configured = process.env.IOT_DEVICE_KEY;
+  if (!configured) return true;
+  return request.headers.get("x-device-key") === configured;
+}
+
+export async function POST(request) {
+  const body = await request.json().catch(() => ({}));
+  const { deviceId, sensorValue, rawPayload } = body;
+  const normalizedDeviceId = deviceId || "unknown-device";
+
+  if (!validateDeviceKey(request)) {
+    return NextResponse.json({ error: "Invalid device key" }, { status: 401 });
+  }
+
+  const { data: fireLog, error: fireLogError } = await supabaseAdmin
+    .from("fire_logs")
+    .insert({
+      device_id: normalizedDeviceId,
+      sensor_value: sensorValue ?? null,
+      status: "detected",
+      raw_payload: rawPayload || null,
+    })
+    .select("*")
+    .single();
+
+  if (fireLogError) {
+    return NextResponse.json({ error: fireLogError.message }, { status: 400 });
+  }
+
+  const { data: existingAlert } = await supabaseAdmin
+    .from("alerts")
+    .select("*")
+    .eq("alert_type", "fire")
+    .eq("is_active", true)
+    .eq("source_device_id", normalizedDeviceId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  let fireAlert = existingAlert;
+
+  if (!fireAlert) {
+    const { data: insertedAlert, error: alertError } = await supabaseAdmin
+      .from("alerts")
+      .insert({
+        alert_type: "fire",
+        message: `Fire alert detected on device ${normalizedDeviceId}`,
+        is_active: true,
+        source_device_id: normalizedDeviceId,
+      })
+      .select("*")
+      .single();
+
+    if (alertError) {
+      return NextResponse.json({ error: alertError.message }, { status: 400 });
+    }
+
+    fireAlert = insertedAlert;
+  }
+
+  await supabaseAdmin.from("iot_device_status").upsert(
+    {
+      device_id: normalizedDeviceId,
+      last_sensor_value: sensorValue ?? null,
+      last_seen_at: new Date().toISOString(),
+      last_fire_at: new Date().toISOString(),
+      last_payload: rawPayload || null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "device_id" }
+  );
+
+  const state = await getActiveDisplayState();
+  return NextResponse.json({ fireLog, fireAlert, state }, { status: 201 });
+}

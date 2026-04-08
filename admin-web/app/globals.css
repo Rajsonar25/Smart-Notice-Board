@@ -1,0 +1,247 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap");
+
+:root {
+  color-scheme: light;
+  --scroll-track: #dbe4f0;
+  --scroll-thumb: #7c8fa8;
+  --scroll-thumb-hover: #51657f;
+  --board-bg-start: #0b1424;
+  --board-bg-mid: #132238;
+  --board-bg-end: #1a2f4d;
+  --board-surface: rgba(10, 20, 35, 0.9);
+  --board-card: rgba(15, 28, 47, 0.82);
+  --board-border: rgba(148, 163, 184, 0.24);
+  --board-text: #e6edf7;
+  --board-muted: #adc0d8;
+  --board-accent: #22c7df;
+  --board-accent-soft: rgba(34, 199, 223, 0.16);
+}
+
+/* Custom scrollbar for notice section */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  scrollbar-gutter: stable;
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #9dafc5 0%, var(--scroll-thumb) 100%);
+  border: 2px solid var(--scroll-track);
+  border-radius: 9999px;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #6f859e 0%, var(--scroll-thumb-hover) 100%);
+  border-color: #c7d3e2;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(180deg, #4b607b 0%, #3f5672 100%);
+}
+
+.custom-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Notice board (display) scrollbar variant for dark UI */
+.custom-scrollbar-board {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34, 199, 223, 0.72) rgba(15, 28, 47, 0.85);
+  scrollbar-gutter: stable;
+}
+
+.custom-scrollbar-board::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.custom-scrollbar-board::-webkit-scrollbar-track {
+  background: rgba(15, 28, 47, 0.85);
+  border-radius: 9999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.custom-scrollbar-board::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(123, 231, 246, 0.92) 0%, rgba(34, 199, 223, 0.78) 100%);
+  border: 2px solid rgba(15, 28, 47, 0.88);
+  border-radius: 9999px;
+  box-shadow: 0 0 0 1px rgba(34, 199, 223, 0.24);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.custom-scrollbar-board::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(160, 244, 255, 0.98) 0%, rgba(49, 214, 235, 0.92) 100%);
+  box-shadow: 0 0 0 1px rgba(125, 237, 252, 0.4), 0 0 14px rgba(34, 199, 223, 0.24);
+}
+
+.custom-scrollbar-board::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(180deg, rgba(18, 166, 185, 0.96) 0%, rgba(14, 130, 146, 0.96) 100%);
+}
+
+.custom-scrollbar-board::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+body {
+  font-family: "Sora", sans-serif;
+  background: #fff;
+  min-height: 100vh;
+  color: #000;
+}
+
+@keyframes firePulse {
+  0%,
+  100% {
+    background: #fff;
+    box-shadow: none;
+  }
+  50% {
+    background: #fff;
+    box-shadow: none;
+  }
+}
+
+@keyframes bannerFlash {
+  0%,
+  100% {
+    box-shadow: 0 0 0 rgba(245, 183, 0, 0);
+    opacity: 0.92;
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(245, 183, 0, 0.28);
+    opacity: 1;
+  }
+}
+
+.fire-strobe {
+  animation: firePulse 1.2s ease-in-out infinite;
+}
+
+.flash-banner {
+  animation: bannerFlash 1.8s ease-in-out infinite;
+}
+
+.text-board-text {
+  color: var(--board-text) !important;
+}
+
+.text-board-muted {
+  color: var(--board-muted) !important;
+}
+
+.bg-board-bg {
+  background:
+    radial-gradient(1200px 500px at 80% -10%, rgba(34, 199, 223, 0.12), transparent 65%),
+    linear-gradient(165deg, var(--board-bg-start) 0%, var(--board-bg-mid) 52%, var(--board-bg-end) 100%) !important;
+}
+
+.bg-board-surface,
+.bg-board-surface\/70 {
+  background-color: var(--board-surface) !important;
+}
+
+.bg-board-card {
+  background-color: var(--board-card) !important;
+}
+
+.border-board-border {
+  border-color: var(--board-border) !important;
+}
+
+.bg-board-accent {
+  background-color: var(--board-accent) !important;
+}
+
+.text-board-accent {
+  color: #7be7f6 !important;
+}
+
+.bg-board-accent\/20,
+.bg-board-accent\/10 {
+  background-color: var(--board-accent-soft) !important;
+}
+
+/* Palette remap for existing admin UI utility classes */
+.bg-indigo-600 {
+  background-color: #222831 !important;
+}
+
+.hover\:bg-indigo-500:hover {
+  background-color: #393e46 !important;
+}
+
+.text-indigo-700,
+.text-indigo-600 {
+  color: #222831 !important;
+}
+
+.bg-indigo-100 {
+  background-color: #d4f4f6 !important;
+}
+
+.border-indigo-300\/40 {
+  border-color: rgba(0, 173, 181, 0.45) !important;
+}
+
+.bg-indigo-500\/20 {
+  background-color: rgba(0, 173, 181, 0.22) !important;
+}
+
+.hover\:bg-indigo-500\/30:hover {
+  background-color: rgba(0, 173, 181, 0.32) !important;
+}
+
+.text-indigo-100 {
+  color: #e8feff !important;
+}
+
+.bg-slate-100 {
+  background-color: transparent !important;
+}
+
+.bg-slate-50 {
+  background-color: rgba(238, 238, 238, 0.62) !important;
+}
+
+.border-slate-200,
+.border-slate-300,
+.border-slate-100 {
+  border-color: rgba(57, 62, 70, 0.2) !important;
+}
+
+.text-slate-900,
+.text-slate-800,
+.text-slate-700,
+.text-slate-600,
+.text-slate-500,
+.text-slate-400 {
+  color: #2f3a3d !important;
+}
+
+.bg-white {
+  background-color: rgba(255, 255, 255, 0.93) !important;
+}
+
+.shadow-sm,
+.shadow-xl,
+.shadow-2xl,
+.shadow-lg {
+  box-shadow: 0 16px 42px rgba(34, 40, 49, 0.14) !important;
+}
