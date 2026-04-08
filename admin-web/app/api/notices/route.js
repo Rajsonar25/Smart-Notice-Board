@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser, requireRole } from "../../../lib/server/auth";
+import { purgeExpiredNotices } from "../../../lib/server/notices";
 import { sortNoticesForDisplay } from "../../../lib/server/priority";
 import { supabaseAdmin } from "../../../lib/server/supabase";
 
@@ -24,6 +25,11 @@ export async function GET(request) {
 
   const roleCheck = await requireRole(auth.user.id, ["admin", "teacher"]);
   if (roleCheck.error) return roleCheck.error;
+
+  const purgeResult = await purgeExpiredNotices(30);
+  if (purgeResult.error) {
+    return NextResponse.json({ error: purgeResult.error.message }, { status: 500 });
+  }
 
   const { data, error } = await supabaseAdmin.from("notices").select("*").order("created_at", { ascending: false });
   if (error) {

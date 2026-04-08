@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
+import { purgeExpiredNotices } from "../../../../lib/server/notices";
 import { supabaseAdmin } from "../../../../lib/server/supabase";
 import { sortNoticesForDisplay } from "../../../../lib/server/priority";
 
 export async function GET(request) {
+  const purgeResult = await purgeExpiredNotices(30);
+  if (purgeResult.error) {
+    return NextResponse.json({ error: purgeResult.error.message }, { status: 500 });
+  }
+
   const { searchParams } = new URL(request.url);
   const boardId = searchParams.get("boardId");
   const now = new Date().toISOString();

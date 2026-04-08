@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase";
+import { purgeExpiredNotices } from "./notices";
 
 export function sortNoticesForDisplay(items) {
   const now = Date.now();
@@ -28,6 +29,8 @@ export function sortNoticesForDisplay(items) {
 }
 
 export async function getActiveDisplayState(boardId = null) {
+  await purgeExpiredNotices(30);
+
   const { data: fireAlert } = await supabaseAdmin
     .from("alerts")
     .select("*")

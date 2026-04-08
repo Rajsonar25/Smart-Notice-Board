@@ -407,6 +407,19 @@ export default function HomePage() {
     return () => clearInterval(interval);
   }, [profile, accessToken, loadBoards]);
 
+  useEffect(() => {
+    if (!profile || !accessToken || activeTab !== "notices") {
+      return;
+    }
+
+    loadNotices(accessToken).catch(() => {});
+    const interval = setInterval(() => {
+      loadNotices(accessToken).catch(() => {});
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [profile, accessToken, activeTab, loadNotices]);
+
   async function handleLocalImageUpload(event) {
     const file = event.target.files?.[0];
     if (!file) {
