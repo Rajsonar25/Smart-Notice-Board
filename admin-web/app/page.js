@@ -336,14 +336,22 @@ export default function HomePage() {
     if (!token) {
       return;
     }
-    setAccessToken(token);
-    const body = await callApi("/api/auth/me", "GET", undefined, token);
-    setProfile(body.user);
-    await loadNotices(token);
-    await loadActiveAlert(token);
-    await loadIotStatus(token);
-    await loadBoards(token);
-    await loadNotifications(token);
+    try {
+      setAccessToken(token);
+      const body = await callApi("/api/auth/me", "GET", undefined, token);
+      setProfile(body.user);
+      setError("");
+      await loadNotices(token);
+      await loadActiveAlert(token);
+      await loadIotStatus(token);
+      await loadBoards(token);
+      await loadNotifications(token);
+    } catch (sessionError) {
+      await supabase.auth.signOut();
+      setAccessToken("");
+      setProfile(null);
+      setError(sessionError?.message || "Access denied. Admin access required.");
+    }
   }
 
   useEffect(() => {
@@ -440,6 +448,11 @@ export default function HomePage() {
       await loadNotifications(token);
     } catch (loginError) {
       const msg = loginError && loginError.message ? loginError.message : "Login failed";
+      if (msg.toLowerCase().includes("access denied") || msg.toLowerCase().includes("admin access required")) {
+        await supabase.auth.signOut();
+        setAccessToken("");
+        setProfile(null);
+      }
       setError(
         msg.toLowerCase().includes("invalid login credentials")
           ? "Invalid email or password. Please check your credentials."
