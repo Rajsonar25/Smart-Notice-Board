@@ -200,12 +200,18 @@ def post_json(path: str, payload: dict) -> None:
     if IOT_DEVICE_KEY:
         headers["x-device-key"] = IOT_DEVICE_KEY
 
-    requests.post(
+    response = requests.post(
         f"{BACKEND_URL}{path}",
         json=payload,
         timeout=REQUEST_TIMEOUT_SECONDS,
         headers=headers,
     )
+    if response.status_code >= 400:
+        detail = (response.text or "").strip()
+        raise requests.HTTPError(
+            f"POST {path} failed status={response.status_code} body={detail}",
+            response=response,
+        )
 
 
 def post_heartbeat(emergency_type: str | None, temp_c: float | None, humidity: float | None, smoke: bool) -> None:

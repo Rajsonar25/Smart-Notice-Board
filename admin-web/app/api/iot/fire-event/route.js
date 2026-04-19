@@ -67,15 +67,18 @@ export async function POST(request) {
 
     fireAlert = insertedAlert;
   } else if (fireAlert.message !== alertMessage) {
-    const { data: updatedAlert } = await supabaseAdmin
+    const { data: updatedAlert, error: updateAlertError } = await supabaseAdmin
       .from("alerts")
       .update({
         message: alertMessage,
-        updated_at: new Date().toISOString(),
       })
       .eq("id", fireAlert.id)
       .select("*")
       .single();
+
+    if (updateAlertError) {
+      return NextResponse.json({ error: updateAlertError.message }, { status: 400 });
+    }
 
     if (updatedAlert) {
       fireAlert = updatedAlert;

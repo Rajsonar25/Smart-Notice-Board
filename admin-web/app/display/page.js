@@ -228,11 +228,16 @@ export default function DisplayHomePage() {
     year: "numeric",
   });
 
+  const fireAlertMessage = String(displayState.alert?.message || "");
+  const isSmokeEmergency = displayState.mode === "fire" && fireAlertMessage.toLowerCase().includes("smoke emergency");
+  const emergencyHeading = isSmokeEmergency ? "SMOKE ALERT" : "FIRE ALERT";
+  const emergencyIcon = isSmokeEmergency ? "💨" : "🔥";
+
   if (displayState.mode === "fire") {
     return (
       <div className="fire-strobe flex min-h-screen flex-col items-center justify-center p-6 text-center">
-        <div className="mb-6 text-8xl md:text-9xl">🔥</div>
-        <h1 className="text-5xl font-black tracking-[0.2em] text-red-50 drop-shadow-2xl md:text-8xl">FIRE ALERT</h1>
+        <div className="mb-6 text-8xl md:text-9xl">{emergencyIcon}</div>
+        <h1 className="text-5xl font-black tracking-[0.2em] text-red-50 drop-shadow-2xl md:text-8xl">{emergencyHeading}</h1>
         <div className="mt-5 h-2 w-64 rounded-full bg-yellow-300/80" />
         <p className="mt-6 max-w-3xl text-xl font-semibold text-yellow-50 md:text-3xl">
           {displayState.alert?.message || "EVACUATE IMMEDIATELY — Follow emergency exit procedures"}
