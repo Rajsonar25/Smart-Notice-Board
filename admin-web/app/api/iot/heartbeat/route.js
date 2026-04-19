@@ -11,7 +11,7 @@ function validateDeviceKey(request) {
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const { deviceId, sensorValue, timestamp } = body;
+  const { deviceId, sensorValue, timestamp, rawPayload } = body;
 
   if (!validateDeviceKey(request)) {
     return NextResponse.json({ error: "Invalid device key" }, { status: 401 });
@@ -25,6 +25,7 @@ export async function POST(request) {
       device_id: normalizedDeviceId,
       last_sensor_value: sensorValue ?? null,
       last_seen_at: seenAt,
+      last_payload: rawPayload || null,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "device_id" }

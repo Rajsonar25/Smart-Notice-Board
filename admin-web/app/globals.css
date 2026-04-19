@@ -109,12 +109,12 @@ body {
 @keyframes firePulse {
   0%,
   100% {
-    background: #fff;
-    box-shadow: none;
+    background-color: #7f1d1d;
+    box-shadow: inset 0 0 0 9999px rgba(127, 29, 29, 0.14);
   }
   50% {
-    background: #fff;
-    box-shadow: none;
+    background-color: #c2410c;
+    box-shadow: inset 0 0 0 9999px rgba(194, 65, 12, 0.16);
   }
 }
 
@@ -131,6 +131,10 @@ body {
 }
 
 .fire-strobe {
+  background:
+    radial-gradient(circle at 22% 12%, rgba(251, 191, 36, 0.26), transparent 40%),
+    radial-gradient(circle at 78% 86%, rgba(251, 146, 60, 0.2), transparent 44%),
+    linear-gradient(145deg, #7f1d1d 0%, #9a3412 48%, #7c2d12 100%);
   animation: firePulse 1.2s ease-in-out infinite;
 }
 

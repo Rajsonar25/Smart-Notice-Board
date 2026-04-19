@@ -12,6 +12,11 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const { deviceId, sensorValue, rawPayload } = body;
   const normalizedDeviceId = deviceId || "unknown-device";
+  const emergencyLabel =
+    typeof rawPayload?.emergencyLabel === "string" && rawPayload.emergencyLabel.trim()
+      ? rawPayload.emergencyLabel.trim()
+      : "FIRE EMERGENCY";
+  const alertMessage = `${emergencyLabel} on device ${normalizedDeviceId}`;
 
   if (!validateDeviceKey(request)) {
     return NextResponse.json({ error: "Invalid device key" }, { status: 401 });
@@ -49,7 +54,7 @@ export async function POST(request) {
       .from("alerts")
       .insert({
         alert_type: "fire",
-        message: `Fire alert detected on device ${normalizedDeviceId}`,
+        message: alertMessage,
         is_active: true,
         source_device_id: normalizedDeviceId,
       })
@@ -61,6 +66,20 @@ export async function POST(request) {
     }
 
     fireAlert = insertedAlert;
+  } else if (fireAlert.message !== alertMessage) {
+    const { data: updatedAlert } = await supabaseAdmin
+      .from("alerts")
+      .update({
+        message: alertMessage,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", fireAlert.id)
+      .select("*")
+      .single();
+
+    if (updatedAlert) {
+      fireAlert = updatedAlert;
+    }
   }
 
   await supabaseAdmin.from("iot_device_status").upsert(
