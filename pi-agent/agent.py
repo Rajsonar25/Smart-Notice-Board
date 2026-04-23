@@ -1,4 +1,5 @@
 import os
+import subprocess
 import time
 from datetime import datetime, timezone
 
@@ -46,10 +47,25 @@ BUZZER_ENABLED = os.getenv("BUZZER_ENABLED", "true").lower() == "true"
 BUZZER_PIN = int(os.getenv("BUZZER_PIN", "23"))
 BUZZER_ACTIVE_STATE = int(os.getenv("BUZZER_ACTIVE_STATE", "1"))
 
+ULTRASONIC_ENABLED = os.getenv("ULTRASONIC_ENABLED", "true").lower() == "true"
+ULTRASONIC_TRIGGER_PIN = int(os.getenv("ULTRASONIC_TRIGGER_PIN", "5"))
+ULTRASONIC_ECHO_PIN = int(os.getenv("ULTRASONIC_ECHO_PIN", "6"))
+ULTRASONIC_PRESENCE_DISTANCE_CM = float(os.getenv("ULTRASONIC_PRESENCE_DISTANCE_CM", "120"))
+ULTRASONIC_READ_INTERVAL_SECONDS = float(os.getenv("ULTRASONIC_READ_INTERVAL_SECONDS", "0.3"))
+ULTRASONIC_TIMEOUT_SECONDS = float(os.getenv("ULTRASONIC_TIMEOUT_SECONDS", "0.03"))
+ULTRASONIC_MOCK_DISTANCE_CM = float(os.getenv("ULTRASONIC_MOCK_DISTANCE_CM", "200"))
+
+SCREEN_ENABLED = os.getenv("SCREEN_ENABLED", "true").lower() == "true"
+SCREEN_OFF_DELAY_SECONDS = float(os.getenv("SCREEN_OFF_DELAY_SECONDS", "30"))
+SCREEN_ON_COMMAND = os.getenv("SCREEN_ON_COMMAND", "vcgencmd display_power 1")
+SCREEN_OFF_COMMAND = os.getenv("SCREEN_OFF_COMMAND", "vcgencmd display_power 0")
+
 
 DHT_SENSOR = None
 LAST_DHT_READ_AT = 0.0
 LAST_DHT_TEMP_HUM: tuple[float | None, float | None] = (None, None)
+LAST_ULTRASONIC_READ_AT = 0.0
+LAST_ULTRASONIC_DISTANCE_CM: float | None = None
 
 
 def gpio_available() -> bool:
@@ -75,6 +91,9 @@ def setup_gpio() -> None:
             GPIO.setup(SMOKE_PIN, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
         if BUZZER_ENABLED:
             GPIO.setup(BUZZER_PIN, GPIO.OUT, initial=GPIO.LOW)
+        if ULTRASONIC_ENABLED:
+            GPIO.setup(ULTRASONIC_TRIGGER_PIN, GPIO.OUT, initial=GPIO.LOW)
+            GPIO.setup(ULTRASONIC_ECHO_PIN, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
     except RuntimeError as exc:
         raise RuntimeError(
             "GPIO initialization failed. On Raspberry Pi 5 use apt package python3-rpi-lgpio; "
@@ -97,6 +116,8 @@ def setup_dht() -> None:
     global DHT_SENSOR
 
     if not DHT_ENABLED:
+        return
+    if RUN_MODE == "mock":
         return
     if DHT_TYPE not in {"DHT11", "DHT22"}:
         print(f"Unsupported DHT_TYPE={DHT_TYPE}; disabling DHT")
@@ -195,6 +216,83 @@ def set_buzzer(on: bool) -> None:
     GPIO.output(BUZZER_PIN, high if on else low)
 
 
+def read_ultrasonic_distance_cm() -> float | None:
+    global LAST_ULTRASONIC_READ_AT
+    global LAST_ULTRASONIC_DISTANCE_CM
+
+    if not ULTRASONIC_ENABLED:
+        return None
+
+    if RUN_MODE == "mock":
+        return ULTRASONIC_MOCK_DISTANCE_CM
+
+    require_gpio()
+
+    now = time.time()
+    if now - LAST_ULTRASONIC_READ_AT < ULTRASONIC_READ_INTERVAL_SECONDS:
+        return LAST_ULTRASONIC_DISTANCE_CM
+
+    timeout_at = now + ULTRASONIC_TIMEOUT_SECONDS
+
+    GPIO.output(ULTRASONIC_TRIGGER_PIN, GPIO.LOW)
+    time.sleep(0.0002)
+    GPIO.output(ULTRASONIC_TRIGGER_PIN, GPIO.HIGH)
+    time.sleep(0.00001)
+    GPIO.output(ULTRASONIC_TRIGGER_PIN, GPIO.LOW)
+
+    pulse_start = time.time()
+    while GPIO.input(ULTRASONIC_ECHO_PIN) == 0:
+        pulse_start = time.time()
+        if pulse_start >= timeout_at:
+            LAST_ULTRASONIC_READ_AT = time.time()
+            LAST_ULTRASONIC_DISTANCE_CM = None
+            return None
+
+    pulse_end = time.time()
+    timeout_at = pulse_end + ULTRASONIC_TIMEOUT_SECONDS
+    while GPIO.input(ULTRASONIC_ECHO_PIN) == 1:
+        pulse_end = time.time()
+        if pulse_end >= timeout_at:
+            LAST_ULTRASONIC_READ_AT = time.time()
+            LAST_ULTRASONIC_DISTANCE_CM = None
+            return None
+
+    pulse_duration = pulse_end - pulse_start
+    distance_cm = pulse_duration * 17150.0
+    LAST_ULTRASONIC_DISTANCE_CM = round(distance_cm, 2)
+    LAST_ULTRASONIC_READ_AT = time.time()
+    return LAST_ULTRASONIC_DISTANCE_CM
+
+
+def is_presence_detected(distance_cm: float | None) -> bool:
+    if distance_cm is None:
+        return False
+    return distance_cm <= ULTRASONIC_PRESENCE_DISTANCE_CM
+
+
+def run_screen_command(command: str, label: str) -> bool:
+    try:
+        subprocess.run(command, shell=True, check=True, timeout=5)
+        print(f"Screen {label} command executed")
+        return True
+    except Exception as exc:
+        print(f"Screen {label} command failed: {exc}")
+        return False
+
+
+def set_screen_power(should_be_on: bool, current_state: bool) -> bool:
+    if not SCREEN_ENABLED:
+        return current_state
+    if should_be_on == current_state:
+        return current_state
+
+    cmd = SCREEN_ON_COMMAND if should_be_on else SCREEN_OFF_COMMAND
+    label = "ON" if should_be_on else "OFF"
+    if run_screen_command(cmd, label):
+        return should_be_on
+    return current_state
+
+
 def post_json(path: str, payload: dict) -> None:
     headers = {}
     if IOT_DEVICE_KEY:
@@ -272,6 +370,13 @@ def main() -> None:
     print(f"Smoke: enabled={SMOKE_ENABLED} pin={SMOKE_PIN}")
     print(f"DHT: enabled={DHT_ENABLED} type={DHT_TYPE} pin={DHT_PIN} fire_temp_threshold={FIRE_TEMP_THRESHOLD_C}")
     print(f"Buzzer: enabled={BUZZER_ENABLED} pin={BUZZER_PIN}")
+    print("Buzzer note: for a 5V 2-pin buzzer, use a transistor driver; do not power directly from GPIO")
+    print(
+        "Ultrasonic: "
+        f"enabled={ULTRASONIC_ENABLED} trigger_pin={ULTRASONIC_TRIGGER_PIN} echo_pin={ULTRASONIC_ECHO_PIN} "
+        f"presence_distance_cm={ULTRASONIC_PRESENCE_DISTANCE_CM}"
+    )
+    print(f"Screen control: enabled={SCREEN_ENABLED} off_delay_seconds={SCREEN_OFF_DELAY_SECONDS}")
 
     setup_gpio()
     setup_dht()
@@ -280,11 +385,15 @@ def main() -> None:
     candidate_emergency: str | None = None
     candidate_count = 0
     last_heartbeat_at = 0.0
+    last_presence_at = time.time()
+    screen_is_on = True
 
     try:
         while True:
             smoke_detected = read_smoke_detected()
             temp_c, humidity = read_dht()
+            distance_cm = read_ultrasonic_distance_cm()
+            presence_detected = is_presence_detected(distance_cm)
             current_emergency = choose_emergency_type(temp_c, smoke_detected)
 
             if current_emergency == candidate_emergency:
@@ -310,13 +419,22 @@ def main() -> None:
             set_buzzer(active_emergency is not None)
 
             now = time.time()
+            if presence_detected:
+                last_presence_at = now
+
+            keep_screen_on = presence_detected or active_emergency is not None
+            if not keep_screen_on and (now - last_presence_at) < SCREEN_OFF_DELAY_SECONDS:
+                keep_screen_on = True
+
+            screen_is_on = set_screen_power(keep_screen_on, screen_is_on)
             if now - last_heartbeat_at >= HEARTBEAT_INTERVAL_SECONDS:
                 post_heartbeat(active_emergency, temp_c, humidity, smoke_detected)
                 last_heartbeat_at = now
 
             print(
                 f"[{datetime.now().isoformat()}] temp_c={temp_c} humidity={humidity} "
-                f"smoke={smoke_detected} emergency={active_emergency}"
+                f"smoke={smoke_detected} distance_cm={distance_cm} presence={presence_detected} "
+                f"screen_on={screen_is_on} emergency={active_emergency}"
             )
             time.sleep(POLL_INTERVAL_SECONDS)
     finally:
