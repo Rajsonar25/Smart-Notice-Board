@@ -21,7 +21,7 @@ export async function GET(request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({     curl.exe -i -H "x-device-key: smartnoticeboardkey" "https://smart-notice-board-kohl.vercel.app/api/iot/status"devices: data || [] });
+    return NextResponse.json({ devices: data || [] });
   }
 
   // If device key doesn't match but was provided, reject
