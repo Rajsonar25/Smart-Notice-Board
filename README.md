@@ -2,7 +2,7 @@
 
 Monorepo for:
 - `admin-web` (Unified Next.js full-stack app: admin UI + API routes + display pages)
-- `pi-agent` (Python Raspberry Pi sensor agent scaffold)
+- `esp32-agent` (MicroPython ESP32 sensor agent)
 
 ## Quick Start
 
@@ -15,12 +15,12 @@ npm run dev
 Admin URL: `http://localhost:3000`
 Display URL: `http://localhost:3000/display`
 
-### 2) Pi Agent
-```bash
-cd pi-agent
-python -m pip install -r requirements.txt
-python agent.py
-```
+### 2) ESP32 Agent
+If you want Arduino IDE, use [arduino-esp32/SmartNoticeBoardESP32.ino](arduino-esp32/SmartNoticeBoardESP32.ino).
+
+If you want MicroPython, use [esp32-agent/main.py](esp32-agent/main.py).
+
+For Arduino IDE setup, start with [arduino-esp32/README.md](arduino-esp32/README.md).
 
 ## Notes
 - Use `.env.local` for real local values.
