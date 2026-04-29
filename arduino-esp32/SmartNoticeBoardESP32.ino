@@ -40,6 +40,9 @@ const unsigned long DHT_READ_INTERVAL_MS = 2000;
 const bool BUZZER_ENABLED = true;
 const int BUZZER_PIN = 23;
 const int BUZZER_ACTIVE_STATE = HIGH;
+const unsigned long BUZZER_BEEP_MS = 200;
+const unsigned long BUZZER_BEEP_GAP_MS = 200;
+const unsigned long BUZZER_PATTERN_GAP_MS = 1000;
 
 const bool ULTRASONIC_ENABLED = true;
 const int ULTRASONIC_TRIGGER_PIN = 5;
@@ -67,6 +70,9 @@ unsigned long lastAlertPollAt = 0;
 unsigned long lastPresenceAt = 0;
 bool screenIsOn = true;
 bool remoteAlertActive = false;
+bool buzzerIsOn = false;
+unsigned long lastBuzzerStepAt = 0;
+int buzzerStepIndex = 0;
 bool dhtReady = false;
 float lastDhtTemp = NAN;
 float lastDhtHumidity = NAN;
@@ -169,6 +175,56 @@ static void setOutput(int pin, bool on, int activeState) {
   int valueOn = (activeState == HIGH) ? HIGH : LOW;
   int valueOff = (activeState == HIGH) ? LOW : HIGH;
   digitalWrite(pin, on ? valueOn : valueOff);
+}
+
+static void resetBuzzerPattern() {
+  buzzerStepIndex = 0;
+  lastBuzzerStepAt = 0;
+  buzzerIsOn = false;
+  setOutput(BUZZER_PIN, false, BUZZER_ACTIVE_STATE);
+}
+
+static void updateBuzzerPattern(bool active) {
+  if (!BUZZER_ENABLED) {
+    return;
+  }
+
+  if (!active) {
+    resetBuzzerPattern();
+    return;
+  }
+
+  const unsigned long now = millis();
+  if (lastBuzzerStepAt == 0) {
+    lastBuzzerStepAt = now;
+  }
+
+  struct Step {
+    bool on;
+    unsigned long duration;
+  };
+
+  static const Step pattern[] = {
+    { true, BUZZER_BEEP_MS },
+    { false, BUZZER_BEEP_GAP_MS },
+    { true, BUZZER_BEEP_MS },
+    { false, BUZZER_BEEP_GAP_MS },
+    { true, BUZZER_BEEP_MS },
+    { false, BUZZER_PATTERN_GAP_MS }
+  };
+
+  const int patternLength = sizeof(pattern) / sizeof(pattern[0]);
+  const Step current = pattern[buzzerStepIndex];
+
+  if (buzzerIsOn != current.on) {
+    buzzerIsOn = current.on;
+    setOutput(BUZZER_PIN, buzzerIsOn, BUZZER_ACTIVE_STATE);
+  }
+
+  if (now - lastBuzzerStepAt >= current.duration) {
+    lastBuzzerStepAt = now;
+    buzzerStepIndex = (buzzerStepIndex + 1) % patternLength;
+  }
 }
 
 static void setupHardware() {
@@ -709,17 +765,17 @@ void loop() {
     activeEmergency = confirmedEmergency;
     safeClearStartedAt = 0;
     if (activeEmergency.length() > 0) {
-      setOutput(BUZZER_PIN, true, BUZZER_ACTIVE_STATE);
+      updateBuzzerPattern(true);
       postEmergencyEvent(activeEmergency, tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
     } else {
-      setOutput(BUZZER_PIN, false, BUZZER_ACTIVE_STATE);
+      updateBuzzerPattern(false);
       postHeartbeat("", tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
       Serial.println("Emergency cleared; display returns to normal");
     }
   }
 
   bool shouldBuzz = activeEmergency.length() > 0 || remoteAlertActive;
-  setOutput(BUZZER_PIN, shouldBuzz, BUZZER_ACTIVE_STATE);
+  updateBuzzerPattern(shouldBuzz);
 
   if (activeEmergency.length() > 0) {
     if (currentEmergency.length() == 0) {
@@ -730,7 +786,7 @@ void loop() {
         candidateEmergency = "";
         candidateCount = 0;
         safeClearStartedAt = 0;
-        setOutput(BUZZER_PIN, false, BUZZER_ACTIVE_STATE);
+        updateBuzzerPattern(false);
         postHeartbeat("", tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
         Serial.println("Emergency auto-cleared after safe readings");
       }
