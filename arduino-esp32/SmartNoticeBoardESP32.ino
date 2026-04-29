@@ -33,7 +33,7 @@ const int SMOKE_ANALOG_THRESHOLD = 1800;
 const bool DHT_ENABLED = true;
 const uint8_t DHT_PIN = 4;
 const uint8_t DHT_TYPE = DHT11;         // change to DHT22 if needed
-const float FIRE_TEMP_THRESHOLD_C = 50.0;
+const float FIRE_TEMP_THRESHOLD_C = 43.0;
 const unsigned long DHT_READ_INTERVAL_MS = 2000;
 
 const bool BUZZER_ENABLED = true;

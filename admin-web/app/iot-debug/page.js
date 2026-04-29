@@ -1,13 +1,8 @@
-import { headers } from "next/headers";
+"use client";
 
-export const dynamic = "force-dynamic";
+import { useEffect, useMemo, useState } from "react";
 
-function getBaseUrl() {
-  const requestHeaders = headers();
-  const host = requestHeaders.get("host");
-  const protocol = requestHeaders.get("x-forwarded-proto") || "https";
-  return host ? `${protocol}://${host}` : "http://localhost:3000";
-}
+const POLL_INTERVAL_MS = 3000;
 
 function pretty(value) {
   if (typeof value === "string") {
@@ -16,37 +11,76 @@ function pretty(value) {
   return JSON.stringify(value, null, 2);
 }
 
-export default async function IotDebugPage() {
-  const baseUrl = getBaseUrl();
-  const deviceKey = process.env.IOT_DEVICE_KEY || "";
-  const endpointUrl = `${baseUrl}/api/iot/status`;
-
-  let statusCode = 0;
-  let payload = null;
-  let rawText = "";
-
-  try {
-    const response = await fetch(endpointUrl, {
-      method: "GET",
-      headers: deviceKey ? { "x-device-key": deviceKey } : {},
-      cache: "no-store",
-    });
-
-    statusCode = response.status;
-    rawText = await response.text();
-
-    try {
-      payload = JSON.parse(rawText);
-    } catch {
-      payload = rawText;
-    }
-  } catch (error) {
-    payload = {
-      error: error?.message || "Failed to fetch IoT status",
-    };
+function formatTime(value) {
+  if (!value) {
+    return "n/a";
   }
 
-  const payloadText = pretty(payload);
+  return new Date(value).toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+export default function IotDebugPage() {
+  const endpointUrl = "/api/iot/status-proxy";
+  const [statusCode, setStatusCode] = useState(0);
+  const [payload, setPayload] = useState(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const payloadText = useMemo(() => pretty(payload), [payload]);
+
+  async function loadStatus() {
+    const controller = new AbortController();
+
+    try {
+      setIsRefreshing(true);
+      setError("");
+
+      const response = await fetch(endpointUrl, {
+        method: "GET",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+
+      setStatusCode(response.status);
+
+      const text = await response.text();
+      let nextPayload;
+      try {
+        nextPayload = JSON.parse(text);
+      } catch {
+        nextPayload = text;
+      }
+
+      setPayload(nextPayload);
+      setLastUpdatedAt(new Date().toISOString());
+
+      if (!response.ok) {
+        setError(nextPayload?.error || "Failed to fetch IoT status");
+      }
+    } catch (fetchError) {
+      setError(fetchError?.message || "Failed to fetch IoT status");
+      setPayload({ error: fetchError?.message || "Failed to fetch IoT status" });
+    } finally {
+      setIsRefreshing(false);
+    }
+
+    return () => controller.abort();
+  }
+
+  useEffect(() => {
+    loadStatus();
+
+    const timer = setInterval(() => {
+      loadStatus();
+    }, POLL_INTERVAL_MS);
+
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-cyan-50 to-slate-100 px-6 py-10 text-slate-900">
@@ -61,27 +95,50 @@ export default async function IotDebugPage() {
                 Live status response from production
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                This page fetches <span className="font-mono text-slate-800">/api/iot/status</span> on the server with the
-                configured device key, then renders the response here so you can verify the deployed app in a browser.
+                This page polls the server automatically, so the device status updates without a manual reload.
               </p>
             </div>
+
             <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
               <div>
                 <span className="block text-slate-500">Endpoint</span>
                 <span className="font-mono text-slate-900">{endpointUrl}</span>
               </div>
               <div>
-                <span className="block text-slate-500">Device key</span>
-                <span className="font-mono text-slate-900">
-                  {deviceKey ? "configured" : "missing"}
-                </span>
-              </div>
-              <div>
                 <span className="block text-slate-500">HTTP status</span>
                 <span className="font-semibold text-slate-900">{statusCode || "n/a"}</span>
               </div>
+              <div>
+                <span className="block text-slate-500">Last updated</span>
+                <span className="font-semibold text-slate-900">{formatTime(lastUpdatedAt)}</span>
+              </div>
+              <div>
+                <span className="block text-slate-500">Refresh state</span>
+                <span className="font-semibold text-slate-900">
+                  {isRefreshing ? "Refreshing..." : "Idle"}
+                </span>
+              </div>
             </div>
           </div>
+
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={loadStatus}
+              className="inline-flex items-center justify-center rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+            >
+              Refresh now
+            </button>
+            <span className="rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-950">
+              Auto-refresh every {POLL_INTERVAL_MS / 1000} seconds
+            </span>
+          </div>
+
+          {error ? (
+            <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {error}
+            </div>
+          ) : null}
         </section>
 
         <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
@@ -105,10 +162,9 @@ export default async function IotDebugPage() {
             </div>
 
             <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">
-              <p className="font-semibold text-slate-950">Browser note</p>
+              <p className="font-semibold text-slate-950">Automatic updates</p>
               <p className="mt-2 leading-6">
-                Opening <span className="font-mono">/api/iot/status</span> directly in the browser does not send the device key.
-                This page does, server-side.
+                This page now polls continuously. When sensor data changes in the backend, the browser updates on its own.
               </p>
             </div>
 
