@@ -28,8 +28,10 @@ except ImportError:
 
 
 DEVICE_ID = "esp32-node-01"
-BACKEND_URL = "http://localhost:3000"
-IOT_DEVICE_KEY = ""
+# Use the deployed backend URL for production devices
+BACKEND_URL = "https://smart-notice-board-kohl.vercel.app"
+# Default device key used by deployed backend (override before flashing if needed)
+IOT_DEVICE_KEY = "smartnoticeboardkey"
 
 WIFI_SSID = ""
 WIFI_PASSWORD = ""

@@ -47,7 +47,7 @@ const float ULTRASONIC_PRESENCE_DISTANCE_CM = 120.0;
 const unsigned long ULTRASONIC_TIMEOUT_US = 30000;
 const unsigned long ULTRASONIC_READ_INTERVAL_MS = 300;
 
-const bool SCREEN_ENABLED = false;
+const bool SCREEN_ENABLED = true;
 const unsigned long SCREEN_OFF_DELAY_MS = 30000;
 const int SCREEN_RELAY_PIN = -1;
 const int SCREEN_RELAY_ACTIVE_STATE = HIGH;
