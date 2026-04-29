@@ -5,8 +5,14 @@ const FIRE_THRESHOLD = Number(process.env.IOT_FIRE_THRESHOLD || 1);
 
 function validateDeviceKey(request) {
   const configured = process.env.IOT_DEVICE_KEY;
-  if (!configured) return true;
-  return request.headers.get("x-device-key") === configured;
+  if (!configured) return true; // Allow if not configured
+  
+  // Check multiple header case variations
+  const deviceKey = request.headers.get("x-device-key") || 
+                   request.headers.get("X-Device-Key") || 
+                   request.headers.get("X-DEVICE-KEY") || "";
+  
+  return deviceKey === configured;
 }
 
 export async function POST(request) {
