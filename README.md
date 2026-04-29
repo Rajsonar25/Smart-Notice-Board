@@ -1,46 +1,106 @@
 # Smart Notice Board with Fire Alert System
 
-Monorepo for:
-- `admin-web` (Unified Next.js full-stack app: admin UI + API routes + display pages)
-- `esp32-agent` (MicroPython ESP32 sensor agent)
+A single repo for the web dashboard, display pages, API routes, and ESP32 firmware.
 
-## Quick Start
+## What is inside
 
-### 1) Admin Web (Unified App)
+- `admin-web` - Next.js app with admin UI, display views, and API routes
+- `arduino-esp32` - Arduino IDE firmware for ESP32 sensors and screen control
+
+## Quick start (admin web)
+
+1) Install dependencies
+
 ```bash
 cd admin-web
 npm install
-npm run dev
 ```
-Admin URL: `http://localhost:3000`
-Display URL: `http://localhost:3000/display`
 
-### 2) ESP32 Agent
-If you want Arduino IDE, use [arduino-esp32/SmartNoticeBoardESP32.ino](arduino-esp32/SmartNoticeBoardESP32.ino).
+2) Configure environment
 
-If you want MicroPython, use [esp32-agent/main.py](esp32-agent/main.py).
+Create `admin-web/.env.local` with:
 
-For Arduino IDE setup, start with [arduino-esp32/README.md](arduino-esp32/README.md).
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_BACKEND_URL=http://localhost:3000
+IOT_DEVICE_KEY=smartnoticeboardkey
+IOT_FIRE_THRESHOLD=1
+```
 
-## Notes
-- Use `.env.local` for real local values.
-- Keep `.env.example` checked in with empty placeholder values only.
-- This is scaffold-only baseline; full features will be implemented phase by phase.
-
-## Supabase Admin Bootstrap
-1. Run migration SQL files from `admin-web/supabase/migrations` in order.
-2. Create your user in Supabase Authentication (email/password).
-3. Run `admin-web/supabase/migrations/002_seed_admin_profile.sql` and replace the email in that file first.
-4. Restart `admin-web`, then sign in.
-
-### Faster Local Bootstrap (Recommended)
-From `admin-web` run:
+3) Run the app
 
 ```bash
-npm run create-admin -- teacher@school.edu StrongPass123! "School Admin" admin
+npm run dev
 ```
 
-This command will:
-- Create the Supabase auth user if it does not exist
-- Update password if the user already exists
-- Upsert the `profiles` row with the selected role
+Open:
+- Admin dashboard: `http://localhost:3000`
+- Display screen: `http://localhost:3000/display`
+- Per-board display: `http://localhost:3000/display/<boardId>`
+
+## Supabase setup
+
+1) Run SQL migrations in order from [admin-web/supabase/migrations](admin-web/supabase/migrations).
+2) Create your user in Supabase Auth (email/password).
+3) Update the email inside [admin-web/supabase/migrations/002_seed_admin_profile.sql](admin-web/supabase/migrations/002_seed_admin_profile.sql).
+4) Run the seed SQL to create the admin profile.
+5) Restart `admin-web`, then sign in.
+
+## Hardware (ESP32 firmware)
+
+Use Arduino IDE with [arduino-esp32/SmartNoticeBoardESP32.ino](arduino-esp32/SmartNoticeBoardESP32.ino).
+
+Setup steps are documented in [arduino-esp32/README.md](arduino-esp32/README.md).
+
+Key values to set in the sketch:
+- `WIFI_SSID`, `WIFI_PASSWORD`
+- `BACKEND_URL` (use deployed URL or your laptop IP)
+- `IOT_DEVICE_KEY` (must match `admin-web/.env.local`)
+- `DEVICE_ID`
+
+## Main flows
+
+- Admins create notices and trigger manual alerts in the dashboard.
+- Displays poll `GET /api/alerts/active` every second and show either alerts or notices.
+- ESP32 devices send `POST /api/iot/heartbeat` and `POST /api/iot/fire-event`.
+- Board displays register and heartbeat via `POST /api/boards/register` and `POST /api/boards/heartbeat`.
+
+## API routes (summary)
+
+- `GET /api/auth/me` - validate admin session
+- `GET /api/notices` - list notices (admin/teacher)
+- `POST /api/notices` - create notice (admin/teacher)
+- `DELETE /api/notices` - delete all notices created by the user
+- `PUT /api/notices/:id` - update notice
+- `DELETE /api/notices/:id` - delete notice
+- `GET /api/notices/public` - public display notices (optional `boardId`)
+- `GET /api/alerts/active` - active display state (alert vs notices)
+- `POST /api/alerts/manual` - create manual alert (admin/teacher)
+- `POST /api/alerts/:id/resolve` - resolve alert (admin/teacher)
+- `GET /api/alerts/logs` - fire alert logs
+- `GET /api/boards` - list board status (admin/teacher)
+- `POST /api/boards/register` - display registration
+- `POST /api/boards/heartbeat` - display heartbeat
+- `GET /api/iot/status` - device status (admin/teacher or device key)
+- `POST /api/iot/heartbeat` - device heartbeat
+- `POST /api/iot/fire-event` - fire event trigger
+- `GET /api/notifications` - recent system notifications
+
+## Data model (Supabase)
+
+Primary tables used by the app:
+- `profiles` - user roles (`admin`, `teacher`)
+- `notices` - notice content and targeting
+- `alerts` - fire/manual alerts
+- `boards` - display registrations and last heartbeat
+- `iot_device_status` - IoT telemetry heartbeat
+- `fire_logs` - fire detection logs
+- `notifications` - board status notifications
+
+## Notes
+
+- Use `.env.local` for real local values.
+- `NEXT_PUBLIC_BACKEND_URL` is used by the admin UI to call API routes.
+- `IOT_DEVICE_KEY` is required if you want devices to authenticate.

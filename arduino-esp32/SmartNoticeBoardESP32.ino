@@ -22,18 +22,19 @@ const unsigned long REQUEST_TIMEOUT_MS = 5000;
 
 const unsigned long POLL_INTERVAL_MS = 1000;
 const unsigned long HEARTBEAT_INTERVAL_MS = 1000;
+const unsigned long ALERT_POLL_INTERVAL_MS = 1500;
 const int DEBOUNCE_COUNT = 2;
 
 const bool SMOKE_ENABLED = true;
 const bool SMOKE_INPUT_ANALOG = true;   // MQ2 analog output
 const int SMOKE_PIN = 34;
 const int SMOKE_ACTIVE_STATE = HIGH;
-const int SMOKE_ANALOG_THRESHOLD = 1800;
+const int SMOKE_ANALOG_THRESHOLD = 1100;
 
 const bool DHT_ENABLED = true;
 const uint8_t DHT_PIN = 4;
 const uint8_t DHT_TYPE = DHT11;         // change to DHT22 if needed
-const float FIRE_TEMP_THRESHOLD_C = 36.0;
+const float FIRE_TEMP_THRESHOLD_C = 40.0;
 const unsigned long DHT_READ_INTERVAL_MS = 2000;
 
 const bool BUZZER_ENABLED = true;
@@ -49,8 +50,9 @@ const unsigned long ULTRASONIC_READ_INTERVAL_MS = 300;
 
 const bool SCREEN_ENABLED = true;
 const unsigned long SCREEN_OFF_DELAY_MS = 30000;
-const int SCREEN_RELAY_PIN = -1;
+const int SCREEN_RELAY_PIN = 26;
 const int SCREEN_RELAY_ACTIVE_STATE = HIGH;
+const unsigned long SAFE_CLEAR_MS = 10000;
 
 // ----------------------------
 // Globals
@@ -61,14 +63,17 @@ String activeEmergency = "";
 String candidateEmergency = "";
 int candidateCount = 0;
 unsigned long lastHeartbeatAt = 0;
+unsigned long lastAlertPollAt = 0;
 unsigned long lastPresenceAt = 0;
 bool screenIsOn = true;
+bool remoteAlertActive = false;
 bool dhtReady = false;
 float lastDhtTemp = NAN;
 float lastDhtHumidity = NAN;
 unsigned long lastDhtReadAt = 0;
 float lastUltrasonicDistance = NAN;
 unsigned long lastUltrasonicReadAt = 0;
+unsigned long safeClearStartedAt = 0;
 
 // ----------------------------
 // URL parsing
@@ -423,6 +428,105 @@ static bool postJson(const String& path, const String& body) {
   return true;
 }
 
+static bool fetchAlertMode(String& modeOut) {
+  ParsedUrl parsed = parseUrl(trimTrailingSlash(BACKEND_URL) + "/api/alerts/active");
+  if (parsed.host.length() == 0) {
+    Serial.println("Invalid BACKEND_URL");
+    return false;
+  }
+
+  WiFiClientSecure secureClient;
+  WiFiClient client;
+
+  Client* netClient = nullptr;
+  bool connected = false;
+
+  if (parsed.https) {
+    secureClient.setInsecure();
+    connected = secureClient.connect(parsed.host.c_str(), parsed.port);
+    if (!connected) {
+      Serial.println("HTTPS connection failed");
+      return false;
+    }
+    netClient = &secureClient;
+  } else {
+    connected = client.connect(parsed.host.c_str(), parsed.port);
+    if (!connected) {
+      Serial.println("HTTP connection failed");
+      return false;
+    }
+    netClient = &client;
+  }
+
+  if (!netClient) {
+    Serial.println("Client initialization failed");
+    return false;
+  }
+
+  String request;
+  request.reserve(256);
+  request += "GET ";
+  request += parsed.path;
+  request += " HTTP/1.1\r\nHost: ";
+  request += parsed.host;
+  if (!(parsed.https && parsed.port == 443) && !(!parsed.https && parsed.port == 80)) {
+    request += ":";
+    request += String(parsed.port);
+  }
+  request += "\r\nUser-Agent: SmartNoticeBoardESP32\r\nConnection: close\r\n\r\n";
+
+  netClient->print(request);
+
+  unsigned long start = millis();
+  String responseLine;
+  String body;
+  bool inBody = false;
+  int status = 0;
+
+  while (millis() - start < REQUEST_TIMEOUT_MS) {
+    while (netClient->available()) {
+      char c = static_cast<char>(netClient->read());
+      if (c == '\n') {
+        if (responseLine.startsWith("HTTP/1.1 ") || responseLine.startsWith("HTTP/1.0 ")) {
+          status = responseLine.substring(9, 12).toInt();
+        }
+        if (responseLine.length() == 0) {
+          inBody = true;
+        }
+        responseLine = "";
+      } else if (c != '\r') {
+        responseLine += c;
+        if (inBody) {
+          body += c;
+          if (body.length() > 2048) {
+            break;
+          }
+        }
+      }
+    }
+
+    if (!netClient->connected() && !netClient->available()) {
+      break;
+    }
+  }
+
+  if (status >= 400) {
+    return false;
+  }
+
+  if (body.indexOf("\"mode\":\"manual\"") >= 0) {
+    modeOut = "manual";
+  } else if (body.indexOf("\"mode\":\"fire\"") >= 0) {
+    modeOut = "fire";
+  } else if (body.indexOf("\"mode\":\"normal\"") >= 0) {
+    modeOut = "normal";
+  } else {
+    modeOut = "";
+  }
+
+  return true;
+}
+
 static void postHeartbeat(
   const String& emergencyType,
   float tempC,
@@ -557,6 +661,7 @@ void setup() {
   syncTime();
   setupHardware();
   lastHeartbeatAt = millis();
+  lastAlertPollAt = millis();
   lastPresenceAt = millis();
 }
 
@@ -567,12 +672,26 @@ void loop() {
 
   int smokeRaw = readSmokeRaw();
   bool smokeDetected = smokeDetectedFromRaw(smokeRaw);
+  if (!smokeDetected && smokeRaw >= SMOKE_ANALOG_THRESHOLD && smokeRaw <= 4095) {
+    smokeDetected = true;
+  }
   float tempC = NAN;
   float humidity = NAN;
   readDht(tempC, humidity);
   float distanceCm = readUltrasonicDistanceCm();
   bool presenceDetected = isPresenceDetected(distanceCm);
   String currentEmergency = chooseEmergencyType(tempC, smokeDetected);
+
+  unsigned long now = millis();
+  if (now - lastAlertPollAt >= ALERT_POLL_INTERVAL_MS) {
+    String mode;
+    if (fetchAlertMode(mode)) {
+      remoteAlertActive = (mode == "manual" || mode == "fire");
+    } else {
+      remoteAlertActive = false;
+    }
+    lastAlertPollAt = now;
+  }
 
   if (currentEmergency == candidateEmergency) {
     candidateCount++;
@@ -588,6 +707,7 @@ void loop() {
 
   if (confirmedEmergency != activeEmergency) {
     activeEmergency = confirmedEmergency;
+    safeClearStartedAt = 0;
     if (activeEmergency.length() > 0) {
       setOutput(BUZZER_PIN, true, BUZZER_ACTIVE_STATE);
       postEmergencyEvent(activeEmergency, tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
@@ -598,14 +718,31 @@ void loop() {
     }
   }
 
-  setOutput(BUZZER_PIN, activeEmergency.length() > 0, BUZZER_ACTIVE_STATE);
+  bool shouldBuzz = activeEmergency.length() > 0 || remoteAlertActive;
+  setOutput(BUZZER_PIN, shouldBuzz, BUZZER_ACTIVE_STATE);
 
-  unsigned long now = millis();
+  if (activeEmergency.length() > 0) {
+    if (currentEmergency.length() == 0) {
+      if (safeClearStartedAt == 0) {
+        safeClearStartedAt = now;
+      } else if (now - safeClearStartedAt >= SAFE_CLEAR_MS) {
+        activeEmergency = "";
+        candidateEmergency = "";
+        candidateCount = 0;
+        safeClearStartedAt = 0;
+        setOutput(BUZZER_PIN, false, BUZZER_ACTIVE_STATE);
+        postHeartbeat("", tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
+        Serial.println("Emergency auto-cleared after safe readings");
+      }
+    } else {
+      safeClearStartedAt = 0;
+    }
+  }
   if (presenceDetected) {
     lastPresenceAt = now;
   }
 
-  bool keepScreenOn = presenceDetected || activeEmergency.length() > 0;
+  bool keepScreenOn = presenceDetected || activeEmergency.length() > 0 || remoteAlertActive;
   if (!keepScreenOn && (now - lastPresenceAt) < SCREEN_OFF_DELAY_MS) {
     keepScreenOn = true;
   }
@@ -632,7 +769,7 @@ void loop() {
   snprintf(humidityBuffer, sizeof(humidityBuffer), "%s", humidityStr.c_str());
   snprintf(distanceBuffer, sizeof(distanceBuffer), "%s", distanceStr.c_str());
   
-  Serial.printf("temp_c=%s humidity=%s smoke_raw=%d smoke=%d threshold=%d distance_cm=%s presence=%d screen_on=%d emergency=%s\n",
+  Serial.printf("temp_c=%s humidity=%s smoke_raw=%d smoke=%d threshold=%d distance_cm=%s presence=%d screen_on=%d emergency=%s remote_alert=%d\n",
                 tempBuffer,
                 humidityBuffer,
                 smokeRaw,
@@ -641,7 +778,8 @@ void loop() {
                 distanceBuffer,
                 presenceDetected ? 1 : 0,
                 screenIsOn ? 1 : 0,
-                activeEmergency.length() > 0 ? activeEmergency.c_str() : "none");
+                activeEmergency.length() > 0 ? activeEmergency.c_str() : "none",
+                remoteAlertActive ? 1 : 0);
 
   delay(POLL_INTERVAL_MS);
 }
