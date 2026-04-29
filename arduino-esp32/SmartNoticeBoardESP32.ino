@@ -33,7 +33,7 @@ const int SMOKE_ANALOG_THRESHOLD = 1800;
 const bool DHT_ENABLED = true;
 const uint8_t DHT_PIN = 4;
 const uint8_t DHT_TYPE = DHT11;         // change to DHT22 if needed
-const float FIRE_TEMP_THRESHOLD_C = 43.0;
+const float FIRE_TEMP_THRESHOLD_C = 36.0;
 const unsigned long DHT_READ_INTERVAL_MS = 2000;
 
 const bool BUZZER_ENABLED = true;
@@ -193,17 +193,28 @@ static void setupHardware() {
   }
 }
 
-static bool readSmokeDetected() {
+static int readSmokeRaw() {
   if (!SMOKE_ENABLED) {
+    return -1;
+  }
+
+  if (SMOKE_INPUT_ANALOG) {
+    return analogRead(SMOKE_PIN);
+  }
+
+  return digitalRead(SMOKE_PIN);
+}
+
+static bool smokeDetectedFromRaw(int smokeRaw) {
+  if (smokeRaw < 0) {
     return false;
   }
 
   if (SMOKE_INPUT_ANALOG) {
-    int value = analogRead(SMOKE_PIN);
-    return value >= SMOKE_ANALOG_THRESHOLD;
+    return smokeRaw >= SMOKE_ANALOG_THRESHOLD;
   }
 
-  return digitalRead(SMOKE_PIN) == SMOKE_ACTIVE_STATE;
+  return smokeRaw == SMOKE_ACTIVE_STATE;
 }
 
 static bool readDht(float& temperatureC, float& humidity) {
@@ -308,6 +319,13 @@ static String jsonMaybeNumber(bool valid, float value) {
   return String(value, 2);
 }
 
+static String jsonMaybeInt(bool valid, int value) {
+  if (!valid) {
+    return "null";
+  }
+  return String(value);
+}
+
 static String jsonBool(bool value) {
   return value ? "true" : "false";
 }
@@ -405,7 +423,16 @@ static bool postJson(const String& path, const String& body) {
   return true;
 }
 
-static void postHeartbeat(const String& emergencyType, float tempC, float humidity, bool smokeDetected) {
+static void postHeartbeat(
+  const String& emergencyType,
+  float tempC,
+  float humidity,
+  bool smokeDetected,
+  int smokeRaw,
+  float distanceCm,
+  bool presenceDetected,
+  bool screenOn
+) {
   String body = "{";
   body += "\"deviceId\":" + jsonString(DEVICE_ID) + ",";
   body += "\"sensorValue\":" + String(emergencyType.length() > 0 ? 1 : 0) + ",";
@@ -415,8 +442,13 @@ static void postHeartbeat(const String& emergencyType, float tempC, float humidi
   body += "\"emergencyType\":" + (emergencyType.length() > 0 ? jsonString(emergencyType) : String("null")) + ",";
   body += "\"temperatureC\":" + jsonMaybeNumber(!isnan(tempC), tempC) + ",";
   body += "\"humidity\":" + jsonMaybeNumber(!isnan(humidity), humidity) + ",";
+  body += "\"smokeRaw\":" + jsonMaybeInt(smokeRaw >= 0, smokeRaw) + ",";
+  body += "\"smokeThreshold\":" + String(SMOKE_ANALOG_THRESHOLD) + ",";
   body += "\"smokeDetected\":" + jsonBool(smokeDetected) + ",";
   body += "\"fireDetected\":" + jsonBool(emergencyType == "fire") + ",";
+  body += "\"ultrasonicDistanceCm\":" + jsonMaybeNumber(!isnan(distanceCm), distanceCm) + ",";
+  body += "\"presenceDetected\":" + jsonBool(presenceDetected) + ",";
+  body += "\"screenOn\":" + jsonBool(screenOn) + ",";
   body += "\"firmware\":" + jsonString("smart-notice-board-esp32") + "}";
   body += "}";
 
@@ -425,7 +457,16 @@ static void postHeartbeat(const String& emergencyType, float tempC, float humidi
   }
 }
 
-static void postEmergencyEvent(const String& emergencyType, float tempC, float humidity, bool smokeDetected) {
+static void postEmergencyEvent(
+  const String& emergencyType,
+  float tempC,
+  float humidity,
+  bool smokeDetected,
+  int smokeRaw,
+  float distanceCm,
+  bool presenceDetected,
+  bool screenOn
+) {
   String label = emergencyType == "fire" ? "FIRE EMERGENCY" : "SMOKE EMERGENCY";
   String body = "{";
   body += "\"deviceId\":" + jsonString(DEVICE_ID) + ",";
@@ -436,8 +477,13 @@ static void postEmergencyEvent(const String& emergencyType, float tempC, float h
   body += "\"emergencyLabel\":" + jsonString(label) + ",";
   body += "\"temperatureC\":" + jsonMaybeNumber(!isnan(tempC), tempC) + ",";
   body += "\"humidity\":" + jsonMaybeNumber(!isnan(humidity), humidity) + ",";
+  body += "\"smokeRaw\":" + jsonMaybeInt(smokeRaw >= 0, smokeRaw) + ",";
+  body += "\"smokeThreshold\":" + String(SMOKE_ANALOG_THRESHOLD) + ",";
   body += "\"smokeDetected\":" + jsonBool(smokeDetected) + ",";
   body += "\"fireDetected\":" + jsonBool(emergencyType == "fire") + ",";
+  body += "\"ultrasonicDistanceCm\":" + jsonMaybeNumber(!isnan(distanceCm), distanceCm) + ",";
+  body += "\"presenceDetected\":" + jsonBool(presenceDetected) + ",";
+  body += "\"screenOn\":" + jsonBool(screenOn) + ",";
   body += "\"at\":" + jsonString(nowIso()) + ",";
   body += "\"firmware\":" + jsonString("smart-notice-board-esp32") + "}";
   body += "}";
@@ -519,7 +565,8 @@ void loop() {
     connectWifi();
   }
 
-  bool smokeDetected = readSmokeDetected();
+  int smokeRaw = readSmokeRaw();
+  bool smokeDetected = smokeDetectedFromRaw(smokeRaw);
   float tempC = NAN;
   float humidity = NAN;
   readDht(tempC, humidity);
@@ -543,10 +590,10 @@ void loop() {
     activeEmergency = confirmedEmergency;
     if (activeEmergency.length() > 0) {
       setOutput(BUZZER_PIN, true, BUZZER_ACTIVE_STATE);
-      postEmergencyEvent(activeEmergency, tempC, humidity, smokeDetected);
+      postEmergencyEvent(activeEmergency, tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
     } else {
       setOutput(BUZZER_PIN, false, BUZZER_ACTIVE_STATE);
-      postHeartbeat("", tempC, humidity, smokeDetected);
+      postHeartbeat("", tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
       Serial.println("Emergency cleared; display returns to normal");
     }
   }
@@ -569,7 +616,7 @@ void loop() {
   }
 
   if (now - lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
-    postHeartbeat(activeEmergency, tempC, humidity, smokeDetected);
+    postHeartbeat(activeEmergency, tempC, humidity, smokeDetected, smokeRaw, distanceCm, presenceDetected, screenIsOn);
     lastHeartbeatAt = now;
   }
 
@@ -585,10 +632,12 @@ void loop() {
   snprintf(humidityBuffer, sizeof(humidityBuffer), "%s", humidityStr.c_str());
   snprintf(distanceBuffer, sizeof(distanceBuffer), "%s", distanceStr.c_str());
   
-  Serial.printf("temp_c=%s humidity=%s smoke=%d distance_cm=%s presence=%d screen_on=%d emergency=%s\n",
+  Serial.printf("temp_c=%s humidity=%s smoke_raw=%d smoke=%d threshold=%d distance_cm=%s presence=%d screen_on=%d emergency=%s\n",
                 tempBuffer,
                 humidityBuffer,
+                smokeRaw,
                 smokeDetected ? 1 : 0,
+                SMOKE_ANALOG_THRESHOLD,
                 distanceBuffer,
                 presenceDetected ? 1 : 0,
                 screenIsOn ? 1 : 0,

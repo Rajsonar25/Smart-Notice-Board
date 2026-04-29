@@ -52,7 +52,7 @@ SMOKE_MOCK = False
 DHT_ENABLED = True
 DHT_TYPE = "DHT11"  # DHT11 or DHT22
 DHT_PIN = 4
-FIRE_TEMP_THRESHOLD_C = 43
+FIRE_TEMP_THRESHOLD_C = 36
 DHT_READ_INTERVAL_SECONDS = 2
 DHT_MOCK_TEMP_C = 30
 
@@ -177,20 +177,30 @@ def set_output(pin_obj, on, active_state):
         pin_obj.value(0 if on else 1)
 
 
-def read_smoke_detected():
+def read_smoke_raw():
     if not SMOKE_ENABLED:
-        return False
+        return None
 
     if SMOKE_INPUT_TYPE == "mock":
-        return bool(SMOKE_MOCK)
+        return 1 if SMOKE_MOCK else 0
 
     if SMOKE_INPUT_TYPE == "analog" and smoke_adc is not None:
-        return smoke_adc.read() >= SMOKE_ANALOG_THRESHOLD
+        return smoke_adc.read()
 
     if smoke_input is None:
+        return None
+
+    return smoke_input.value()
+
+
+def smoke_detected_from_raw(smoke_raw):
+    if smoke_raw is None:
         return False
 
-    return smoke_input.value() == SMOKE_ACTIVE_STATE
+    if SMOKE_INPUT_TYPE == "analog":
+        return smoke_raw >= SMOKE_ANALOG_THRESHOLD
+
+    return smoke_raw == SMOKE_ACTIVE_STATE
 
 
 def read_dht():
@@ -371,7 +381,7 @@ def post_json(path, payload):
             pass
 
 
-def post_heartbeat(emergency_type, temp_c, humidity, smoke_detected):
+def post_heartbeat(emergency_type, temp_c, humidity, smoke_detected, smoke_raw, distance_cm, presence_detected, screen_on):
     payload = {
         "deviceId": DEVICE_ID,
         "sensorValue": 1 if emergency_type else 0,
@@ -381,8 +391,13 @@ def post_heartbeat(emergency_type, temp_c, humidity, smoke_detected):
             "emergencyType": emergency_type,
             "temperatureC": temp_c,
             "humidity": humidity,
+            "smokeRaw": smoke_raw,
+            "smokeThreshold": SMOKE_ANALOG_THRESHOLD,
             "smokeDetected": smoke_detected,
             "fireDetected": emergency_type == "fire",
+            "ultrasonicDistanceCm": distance_cm,
+            "presenceDetected": presence_detected,
+            "screenOn": screen_on,
             "firmware": FIRMWARE_NAME,
         },
     }
@@ -393,7 +408,7 @@ def post_heartbeat(emergency_type, temp_c, humidity, smoke_detected):
         print("Heartbeat error:", exc)
 
 
-def post_emergency_event(emergency_type, temp_c, humidity, smoke_detected):
+def post_emergency_event(emergency_type, temp_c, humidity, smoke_detected, smoke_raw, distance_cm, presence_detected, screen_on):
     label = "FIRE EMERGENCY" if emergency_type == "fire" else "SMOKE EMERGENCY"
     payload = {
         "deviceId": DEVICE_ID,
@@ -404,8 +419,13 @@ def post_emergency_event(emergency_type, temp_c, humidity, smoke_detected):
             "emergencyLabel": label,
             "temperatureC": temp_c,
             "humidity": humidity,
+            "smokeRaw": smoke_raw,
+            "smokeThreshold": SMOKE_ANALOG_THRESHOLD,
             "smokeDetected": smoke_detected,
             "fireDetected": emergency_type == "fire",
+            "ultrasonicDistanceCm": distance_cm,
+            "presenceDetected": presence_detected,
+            "screenOn": screen_on,
             "at": now_iso(),
             "firmware": FIRMWARE_NAME,
         },
@@ -457,7 +477,8 @@ def main():
     poll_interval_ms = int(POLL_INTERVAL_SECONDS * 1000)
 
     while True:
-        smoke_detected = read_smoke_detected()
+        smoke_raw = read_smoke_raw()
+        smoke_detected = smoke_detected_from_raw(smoke_raw)
         temp_c, humidity = read_dht()
         distance_cm = read_ultrasonic_distance_cm()
         presence_detected = is_presence_detected(distance_cm)
@@ -477,10 +498,10 @@ def main():
             active_emergency = confirmed_emergency
             if active_emergency:
                 set_buzzer(True)
-                post_emergency_event(active_emergency, temp_c, humidity, smoke_detected)
+                post_emergency_event(active_emergency, temp_c, humidity, smoke_detected, smoke_raw, distance_cm, presence_detected, screen_is_on)
             else:
                 set_buzzer(False)
-                post_heartbeat(None, temp_c, humidity, smoke_detected)
+                post_heartbeat(None, temp_c, humidity, smoke_detected, smoke_raw, distance_cm, presence_detected, screen_is_on)
                 print("Emergency cleared; display returns to normal")
 
         set_buzzer(active_emergency is not None)
@@ -498,12 +519,12 @@ def main():
             screen_is_on = keep_screen_on
 
         if time.ticks_diff(now_ms, last_heartbeat_at) >= heartbeat_interval_ms:
-            post_heartbeat(active_emergency, temp_c, humidity, smoke_detected)
+            post_heartbeat(active_emergency, temp_c, humidity, smoke_detected, smoke_raw, distance_cm, presence_detected, screen_is_on)
             last_heartbeat_at = now_ms
 
         print(
-            "temp_c=%s humidity=%s smoke=%s distance_cm=%s presence=%s screen_on=%s emergency=%s"
-            % (temp_c, humidity, smoke_detected, distance_cm, presence_detected, screen_is_on, active_emergency)
+            "temp_c=%s humidity=%s smoke_raw=%s smoke=%s threshold=%s distance_cm=%s presence=%s screen_on=%s emergency=%s"
+            % (temp_c, humidity, smoke_raw, smoke_detected, SMOKE_ANALOG_THRESHOLD, distance_cm, presence_detected, screen_is_on, active_emergency)
         )
         time.sleep_ms(poll_interval_ms)
 
