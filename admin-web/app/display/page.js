@@ -55,6 +55,12 @@ export default function DisplayHomePage() {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState("");
   const [selectedYear, setSelectedYear] = useState(2);
+  const [sensorSnapshot, setSensorSnapshot] = useState({
+    temperatureC: null,
+    humidity: null,
+    lastSeenAt: null,
+    deviceId: null,
+  });
   const [highlightIndex, setHighlightIndex] = useState(0);
   const [isAutoScrollPaused, setIsAutoScrollPaused] = useState(false);
   const scrollContainerRef = useRef(null);
@@ -150,17 +156,54 @@ export default function DisplayHomePage() {
     }
   }
 
+  async function refreshSensor() {
+    try {
+      const response = await fetch("/api/iot/status-proxy", { cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Fetch failed");
+
+      const devices = Array.isArray(payload.devices) ? payload.devices : [];
+      if (!devices.length) {
+        setSensorSnapshot({ temperatureC: null, humidity: null, lastSeenAt: null, deviceId: null });
+        return;
+      }
+
+      const sorted = [...devices].sort((a, b) => {
+        const aTime = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
+        const bTime = b.last_seen_at ? new Date(b.last_seen_at).getTime() : 0;
+        return bTime - aTime;
+      });
+
+      const latest = sorted[0] || {};
+      const raw = latest.last_payload || {};
+      const temp = Number(raw.temperatureC);
+      const hum = Number(raw.humidity);
+
+      setSensorSnapshot({
+        temperatureC: Number.isFinite(temp) ? temp : null,
+        humidity: Number.isFinite(hum) ? hum : null,
+        lastSeenAt: latest.last_seen_at || null,
+        deviceId: latest.device_id || null,
+      });
+    } catch {
+      setSensorSnapshot({ temperatureC: null, humidity: null, lastSeenAt: null, deviceId: null });
+    }
+  }
+
   useEffect(() => {
     registerBoard();
     refreshState();
+    refreshSensor();
     const clockTimer = setInterval(() => setClock(new Date()), 1000);
     const refreshTimer = setInterval(refreshState, 1000);
     const heartbeatTimer = setInterval(sendHeartbeat, 5000);
+    const sensorTimer = setInterval(refreshSensor, 2000);
 
     return () => {
       clearInterval(clockTimer);
       clearInterval(refreshTimer);
       clearInterval(heartbeatTimer);
+      clearInterval(sensorTimer);
     };
   }, [boardId]);
 
@@ -227,6 +270,12 @@ export default function DisplayHomePage() {
     month: "long",
     year: "numeric",
   });
+  const tempLabel = Number.isFinite(sensorSnapshot.temperatureC)
+    ? `${sensorSnapshot.temperatureC.toFixed(1)}°C`
+    : "--°C";
+  const humidityLabel = Number.isFinite(sensorSnapshot.humidity)
+    ? `${sensorSnapshot.humidity.toFixed(1)}%`
+    : "--%";
 
   const fireAlertMessage = String(displayState.alert?.message || "");
   const isSmokeEmergency = displayState.mode === "fire" && fireAlertMessage.toLowerCase().includes("smoke emergency");
@@ -353,8 +402,15 @@ export default function DisplayHomePage() {
         </div>
 
         {/* Remove clock from main area, keep date below header */}
-        <div className="flex-shrink-0 border-b border-board-border bg-board-surface/70 px-6 py-2 text-right">
-          <p className="mt-1 text-xs capitalize text-board-muted md:text-sm">{dateStr}</p>
+        <div className="flex-shrink-0 border-b border-board-border bg-board-surface/70 px-6 py-2">
+          <div className="flex items-center justify-end gap-4">
+            <p className="mt-1 text-xs capitalize text-board-muted md:text-sm">{dateStr}</p>
+            <div className="mt-1 flex items-center gap-2 rounded-full border border-board-border bg-board-surface px-3 py-1 text-xs font-semibold text-board-text">
+              <span>🌡 {tempLabel}</span>
+              <span className="text-board-muted">|</span>
+              <span>💧 {humidityLabel}</span>
+            </div>
+          </div>
         </div>
 
         <main className="relative flex-1 overflow-hidden px-6 py-5 md:px-10">
