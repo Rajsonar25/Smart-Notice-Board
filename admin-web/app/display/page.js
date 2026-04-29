@@ -154,8 +154,8 @@ export default function DisplayHomePage() {
     registerBoard();
     refreshState();
     const clockTimer = setInterval(() => setClock(new Date()), 1000);
-    const refreshTimer = setInterval(refreshState, 8000);
-    const heartbeatTimer = setInterval(sendHeartbeat, 20000);
+    const refreshTimer = setInterval(refreshState, 1000);
+    const heartbeatTimer = setInterval(sendHeartbeat, 5000);
 
     return () => {
       clearInterval(clockTimer);

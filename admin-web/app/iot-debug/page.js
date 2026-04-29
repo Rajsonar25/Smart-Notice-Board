@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 1000;
 
 function pretty(value) {
   if (typeof value === "string") {

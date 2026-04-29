@@ -408,6 +408,34 @@ export default function HomePage() {
   }, [profile, accessToken, loadBoards]);
 
   useEffect(() => {
+    if (!profile || !accessToken) {
+      return;
+    }
+
+    loadActiveAlert(accessToken).catch(() => {});
+    const interval = setInterval(() => {
+      loadActiveAlert(accessToken).catch(() => {});
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [profile, accessToken, loadActiveAlert]);
+
+  useEffect(() => {
+    if (!profile || !accessToken || activeTab !== "emergency") {
+      return;
+    }
+
+    loadIotStatus(accessToken).catch(() => {});
+    loadNotifications(accessToken).catch(() => {});
+    const interval = setInterval(() => {
+      loadIotStatus(accessToken).catch(() => {});
+      loadNotifications(accessToken).catch(() => {});
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [profile, accessToken, activeTab, loadIotStatus, loadNotifications]);
+
+  useEffect(() => {
     if (!profile || !accessToken || activeTab !== "notices") {
       return;
     }

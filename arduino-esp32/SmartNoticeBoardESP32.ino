@@ -21,7 +21,7 @@ const unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000;
 const unsigned long REQUEST_TIMEOUT_MS = 5000;
 
 const unsigned long POLL_INTERVAL_MS = 1000;
-const unsigned long HEARTBEAT_INTERVAL_MS = 8000;
+const unsigned long HEARTBEAT_INTERVAL_MS = 1000;
 const int DEBOUNCE_COUNT = 2;
 
 const bool SMOKE_ENABLED = true;
