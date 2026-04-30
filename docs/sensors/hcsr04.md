@@ -10,6 +10,10 @@ The HC-SR04 sends a short ultrasonic pulse from the TRIG pin. The ECHO pin goes
 HIGH for the time it takes the sound wave to travel to the object and back.
 Distance is calculated from this time-of-flight measurement.
 
+## Operating frequency
+
+- Ultrasonic carrier frequency: 40 kHz.
+
 ## How it is used in the code
 
 - Enabled with ULTRASONIC_ENABLED = true

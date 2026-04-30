@@ -11,6 +11,16 @@ present, the sensor's resistance changes. The module outputs an analog voltage
 that rises or falls based on concentration. The ESP32 reads this analog voltage
 and compares it to a threshold.
 
+## Gases detected (typical)
+
+- Smoke
+- LPG (liquefied petroleum gas)
+- Propane
+- Methane
+- Hydrogen
+- Alcohol vapor
+- Carbon monoxide (CO)
+
 ## How it is used in the code
 
 - Enabled with SMOKE_ENABLED = true
