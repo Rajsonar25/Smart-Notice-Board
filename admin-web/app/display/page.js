@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const DEFAULT_BOARD_ID = "main-board";
+const DEFAULT_YEAR = 2;
+const VALID_YEARS = [2, 3, 4];
+
+function parseYear(value) {
+  const parsed = Number(value);
+  return VALID_YEARS.includes(parsed) ? parsed : null;
+}
 
 function formatPublished(value) {
   if (!value) return "";
@@ -45,8 +52,10 @@ function formatDeadlineCountdown(endAt, now) {
 
 export default function DisplayHomePage() {
   const params = useParams();
+  const router = useRouter();
   const [queryBoardId, setQueryBoardId] = useState("");
   const paramBoardId = typeof params?.boardId === "string" ? params.boardId : "";
+  const paramYear = parseYear(params?.year);
   const boardId = useMemo(() => {
     return (queryBoardId || paramBoardId || DEFAULT_BOARD_ID).trim() || DEFAULT_BOARD_ID;
   }, [queryBoardId, paramBoardId]);
@@ -54,7 +63,7 @@ export default function DisplayHomePage() {
   const [clock, setClock] = useState(() => new Date());
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState("");
-  const [selectedYear, setSelectedYear] = useState(2);
+  const [selectedYear, setSelectedYear] = useState(() => paramYear ?? DEFAULT_YEAR);
   const [sensorSnapshot, setSensorSnapshot] = useState({
     temperatureC: null,
     humidity: null,
@@ -109,6 +118,16 @@ export default function DisplayHomePage() {
     setQueryBoardId(nextBoardId);
   }, []);
 
+  useEffect(() => {
+    if (paramYear !== null && paramYear !== selectedYear) {
+      setSelectedYear(paramYear);
+    }
+  }, [paramYear, selectedYear]);
+
+  function handleYearChange(year) {
+    setSelectedYear(year);
+    router.push(`/${year}/${boardId}`);
+  }
   async function registerBoard() {
     try {
       await fetch("/api/boards/register", {
@@ -330,7 +349,7 @@ export default function DisplayHomePage() {
               <button
                 key={year}
                 type="button"
-                onClick={() => setSelectedYear(year)}
+                onClick={() => handleYearChange(year)}
                 className={`w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold transition ${
                   selectedYear === year
                     ? "border-board-accent bg-board-accent/20 text-board-accent"
@@ -424,7 +443,7 @@ export default function DisplayHomePage() {
                 <button
                   key={year}
                   type="button"
-                  onClick={() => setSelectedYear(year)}
+                  onClick={() => handleYearChange(year)}
                   className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                     selectedYear === year
                       ? "border-board-accent bg-board-accent/20 text-board-accent"
