@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const DEFAULT_BOARD_ID = "main-board";
@@ -52,7 +52,6 @@ function formatDeadlineCountdown(endAt, now) {
 
 export default function DisplayHomePage() {
   const params = useParams();
-  const router = useRouter();
   const [queryBoardId, setQueryBoardId] = useState("");
   const paramBoardId = typeof params?.boardId === "string" ? params.boardId : "";
   const paramYear = parseYear(params?.year);
@@ -124,10 +123,6 @@ export default function DisplayHomePage() {
     }
   }, [paramYear, selectedYear]);
 
-  function handleYearChange(year) {
-    setSelectedYear(year);
-    router.push(`/${year}/${boardId}`);
-  }
   async function registerBoard() {
     try {
       await fetch("/api/boards/register", {
@@ -339,43 +334,9 @@ export default function DisplayHomePage() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-board-bg text-board-text">
-      <aside className="hidden w-72 flex-shrink-0 border-r border-board-border bg-board-surface p-4 lg:flex lg:flex-col">
-        <div className="mb-5 rounded-xl border border-board-border bg-board-card p-4">
-          <p className="text-xs uppercase tracking-widest text-board-muted">Display Control</p>
-          <p className="mt-2 text-lg font-bold text-board-text">Student Year</p>
-          <p className="mt-1 text-xs text-board-muted">Board: {boardId}</p>
-          <div className="mt-3 space-y-2">
-            {[2, 3, 4].map((year) => (
-              <button
-                key={year}
-                type="button"
-                onClick={() => handleYearChange(year)}
-                className={`w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold transition ${
-                  selectedYear === year
-                    ? "border-board-accent bg-board-accent/20 text-board-accent"
-                    : "border-board-border bg-board-surface text-board-muted hover:text-board-text"
-                }`}
-              >
-                {year} Year Notices
-              </button>
-            ))}
-          </div>
-        </div>
-
-          <div className="rounded-xl border border-board-border bg-board-card p-4">
-            <p className="text-xs uppercase tracking-widest text-board-muted">Navigation</p>
-            <Link
-              href="/"
-              className="mt-3 block w-full rounded-lg border border-board-border bg-board-surface px-3 py-2 text-center text-sm font-semibold text-board-muted hover:text-board-text"
-            >
-              Go to Admin Login
-            </Link>
-          </div>
-      </aside>
-
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex-shrink-0 border-b border-board-border bg-board-surface px-6 py-3 md:px-10">
-          <div className="mx-auto flex max-w-screen-xl items-center justify-between">
+          <div className="flex w-full items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-board-accent text-xl">📢</div>
               <div className="leading-tight">
@@ -383,7 +344,7 @@ export default function DisplayHomePage() {
                 <p className="text-xs text-board-muted">Real-time Announcements</p>
               </div>
             </div>
-            <span className="flex items-center gap-2">
+            <div className="flex items-center gap-4">
               <span className={
                 "rounded-full border px-3 py-1 text-xs font-bold tracking-wide " +
                 (isConnected
@@ -392,14 +353,19 @@ export default function DisplayHomePage() {
               }>
                 {isConnected ? "● LIVE" : "○ OFFLINE"}
               </span>
-              {/* Clock in top right, small */}
-              <span className="ml-4 font-mono text-base font-semibold text-board-accent tabular-nums md:text-lg">{timeStr}</span>
-            </span>
+              <span className="font-mono text-base font-semibold text-board-accent tabular-nums md:text-lg">{timeStr}</span>
+              <Link
+                href="/"
+                className="rounded-lg border border-board-border bg-board-card px-3 py-2 text-xs font-semibold uppercase tracking-wide text-board-muted transition hover:text-board-text"
+              >
+                Go to Admin Login
+              </Link>
+            </div>
           </div>
         </header>
 
         <div className="flex-shrink-0 border-b border-board-border bg-board-card px-6 py-3 md:px-10">
-          <div className="mx-auto flex max-w-screen-xl items-center gap-3 rounded-xl border border-board-accent/20 bg-board-accent/10 px-4 py-3 flash-banner">
+          <div className="flex w-full items-center gap-3 rounded-xl border border-board-accent/20 bg-board-accent/10 px-4 py-3 flash-banner">
             <span className="rounded-full bg-board-accent px-2 py-1 text-[10px] font-black uppercase tracking-[0.25em] text-slate-950">
               Highlight
             </span>
@@ -422,7 +388,7 @@ export default function DisplayHomePage() {
 
         {/* Remove clock from main area, keep date below header */}
         <div className="flex-shrink-0 border-b border-board-border bg-board-surface/70 px-6 py-2">
-          <div className="flex items-center justify-end gap-4">
+          <div className="flex w-full items-center justify-end gap-4">
             <p className="mt-1 text-xs capitalize text-board-muted md:text-sm">{dateStr}</p>
             <div className="mt-1 flex items-center gap-2 rounded-full border border-board-border bg-board-surface px-3 py-1 text-xs font-semibold text-board-text">
               <span>🌡 {tempLabel}</span>
@@ -433,117 +399,103 @@ export default function DisplayHomePage() {
         </div>
 
         <main className="relative flex-1 overflow-hidden px-6 py-5 md:px-10">
-          {error ? (
-            <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
-          ) : null}
+          <div className="flex h-full w-full flex-col">
+            {error ? (
+              <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
+            ) : null}
 
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex gap-2 lg:hidden">
-              {[2, 3, 4].map((year) => (
-                <button
-                  key={year}
-                  type="button"
-                  onClick={() => handleYearChange(year)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                    selectedYear === year
-                      ? "border-board-accent bg-board-accent/20 text-board-accent"
-                      : "border-board-border bg-board-surface text-board-muted"
-                  }`}
-                >
-                  {year}Y
-                </button>
-              ))}
+            <div className="mb-3 flex items-center justify-end gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-board-muted">Showing: Year {selectedYear}</span>
             </div>
-            <span className="text-xs font-semibold uppercase tracking-wide text-board-muted">Showing: Year {selectedYear}</span>
-          </div>
 
-          {yearFilteredNotices.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-board-muted">
-              <p className="mb-4 text-6xl">📋</p>
-              <p className="text-xl font-semibold">No notices for Year {selectedYear}</p>
-              <p className="mt-2 text-sm">Check back later for announcements</p>
-            </div>
-          ) : (
-            <div
-              ref={scrollContainerRef}
-              className="relative h-full overflow-y-auto pr-1 custom-scrollbar custom-scrollbar-board"
-              onMouseEnter={() => {
-                setIsAutoScrollPaused(true);
-                if (manualPauseTimeoutRef.current) {
-                  clearTimeout(manualPauseTimeoutRef.current);
-                  manualPauseTimeoutRef.current = null;
-                }
-              }}
-              onMouseLeave={() => setIsAutoScrollPaused(false)}
-              onWheel={() => pauseAutoScroll()}
-              onTouchStart={() => pauseAutoScroll(7000)}
-              onTouchMove={() => pauseAutoScroll(7000)}
-              onPointerDown={() => pauseAutoScroll(7000)}
-            >
-              {/* Removed gradient overlay for notice section */}
-              <div className="space-y-6 pb-12">
-                {scrollNotices.map((notice, idx) => {
-                  const nowMs = clock.getTime();
-                  const deadlineMs = notice.end_at ? new Date(notice.end_at).getTime() : null;
-                  const isNearDeadline = deadlineMs ? deadlineMs - nowMs <= 24 * 60 * 60 * 1000 : false;
+            {yearFilteredNotices.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center text-board-muted">
+                <p className="mb-4 text-6xl">📋</p>
+                <p className="text-xl font-semibold">No notices for Year {selectedYear}</p>
+                <p className="mt-2 text-sm">Check back later for announcements</p>
+              </div>
+            ) : (
+              <div
+                ref={scrollContainerRef}
+                className="relative h-full overflow-y-auto pr-0 custom-scrollbar custom-scrollbar-board"
+                onMouseEnter={() => {
+                  setIsAutoScrollPaused(true);
+                  if (manualPauseTimeoutRef.current) {
+                    clearTimeout(manualPauseTimeoutRef.current);
+                    manualPauseTimeoutRef.current = null;
+                  }
+                }}
+                onMouseLeave={() => setIsAutoScrollPaused(false)}
+                onWheel={() => pauseAutoScroll()}
+                onTouchStart={() => pauseAutoScroll(7000)}
+                onTouchMove={() => pauseAutoScroll(7000)}
+                onPointerDown={() => pauseAutoScroll(7000)}
+              >
+                {/* Removed gradient overlay for notice section */}
+                <div className="space-y-6 pb-12">
+                  {scrollNotices.map((notice, idx) => {
+                    const nowMs = clock.getTime();
+                    const deadlineMs = notice.end_at ? new Date(notice.end_at).getTime() : null;
+                    const isNearDeadline = deadlineMs ? deadlineMs - nowMs <= 24 * 60 * 60 * 1000 : false;
 
-                  return (
-                    <article
-                      key={`${notice.id}-${idx}`}
-                      className={`rounded-2xl border p-8 shadow-lg md:p-10 ${
-                        isNearDeadline ? "border-cyan-300/60 bg-cyan-950/35 text-board-text" : "border-board-border bg-board-card"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0 flex-1">
-                          <div className="mb-2 flex items-center gap-2.5">
-                            <span className="text-xl text-board-accent">📌</span>
-                            <h2 className="text-2xl font-bold leading-snug text-board-text md:text-3xl">{notice.title}</h2>
+                    return (
+                      <article
+                        key={`${notice.id}-${idx}`}
+                        className={`rounded-2xl border p-8 shadow-lg md:p-10 ${
+                          isNearDeadline ? "border-cyan-300/60 bg-cyan-950/35 text-board-text" : "border-board-border bg-board-card"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1">
+                            <div className="mb-2 flex items-center gap-2.5">
+                              <span className="text-xl text-board-accent">📌</span>
+                              <h2 className="text-2xl font-bold leading-snug text-board-text md:text-3xl">{notice.title}</h2>
+                            </div>
+                            {notice.content ? <p className="text-lg leading-relaxed text-board-muted md:text-xl">{notice.content}</p> : null}
+                            {notice.notice_type === "image" && notice.image_url ? (
+                              <a href={notice.image_url} target="_blank" rel="noreferrer" title="Open image in full view">
+                                <img
+                                  src={notice.image_url}
+                                  alt={notice.title}
+                                  className="mt-4 max-h-96 w-full rounded-xl object-contain transition hover:opacity-90"
+                                />
+                              </a>
+                            ) : null}
                           </div>
-                          {notice.content ? <p className="text-lg leading-relaxed text-board-muted md:text-xl">{notice.content}</p> : null}
-                          {notice.notice_type === "image" && notice.image_url ? (
-                            <a href={notice.image_url} target="_blank" rel="noreferrer" title="Open image in full view">
-                              <img
-                                src={notice.image_url}
-                                alt={notice.title}
-                                className="mt-4 max-h-96 w-full rounded-xl object-contain transition hover:opacity-90"
-                              />
-                            </a>
+                        </div>
+
+                        <div className="mt-6 border-t border-board-border/50 pt-4 text-xs text-board-muted">
+                          <span className="mr-3">From: {notice.sender_name || "Teacher"}</span>
+                          {notice.end_at ? (
+                            <span>
+                              Expires:{" "}
+                              {new Date(notice.end_at).toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          ) : (
+                            <span>Posted: {formatPublished(notice.created_at)}</span>
+                          )}
+                          {isNearDeadline ? (
+                            <span className="ml-3 rounded border border-cyan-300/50 bg-cyan-950/40 px-2 py-0.5 text-cyan-100">
+                              {formatDeadlineCountdown(notice.end_at, clock)}
+                            </span>
                           ) : null}
                         </div>
-                      </div>
-
-                      <div className="mt-6 border-t border-board-border/50 pt-4 text-xs text-board-muted">
-                        <span className="mr-3">From: {notice.sender_name || "Teacher"}</span>
-                        {notice.end_at ? (
-                          <span>
-                            Expires:{" "}
-                            {new Date(notice.end_at).toLocaleDateString("en-IN", {
-                              day: "2-digit",
-                              month: "short",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </span>
-                        ) : (
-                          <span>Posted: {formatPublished(notice.created_at)}</span>
-                        )}
-                        {isNearDeadline ? (
-                          <span className="ml-3 rounded border border-cyan-300/50 bg-cyan-950/40 px-2 py-0.5 text-cyan-100">
-                            {formatDeadlineCountdown(notice.end_at, clock)}
-                          </span>
-                        ) : null}
-                      </div>
-                    </article>
-                  );
-                })}
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </main>
 
         <footer className="flex-shrink-0 border-t border-board-border bg-board-surface px-6 py-2.5">
-          <div className="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-2 text-xs text-board-muted">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-board-muted">
             <span>Priority: 🔥 Fire Alert › ⚠️ Emergency › 📋 Normal Notices</span>
             <span>
               {yearFilteredNotices.length} active notice{yearFilteredNotices.length !== 1 ? "s" : ""} for Year {selectedYear}
