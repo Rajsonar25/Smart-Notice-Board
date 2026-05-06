@@ -259,7 +259,7 @@ export default function DisplayHomePage() {
 
       const nextTop = element.scrollTop + 1;
       element.scrollTop = nextTop >= maxScroll ? 0 : nextTop;
-    }, 90);
+    }, 70);
 
     return () => clearInterval(timer);
   }, [yearFilteredNotices, isAutoScrollPaused]);
@@ -335,7 +335,7 @@ export default function DisplayHomePage() {
   return (
     <div className="flex h-screen overflow-hidden bg-board-bg text-board-text">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex-shrink-0 border-b border-board-border bg-board-surface px-6 py-3 md:px-10">
+        <header className="flex-shrink-0 border-b border-board-border bg-board-surface px-6 py-2 md:px-10">
           <div className="flex w-full items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-board-accent text-xl">📢</div>
@@ -364,49 +364,46 @@ export default function DisplayHomePage() {
           </div>
         </header>
 
-        <div className="flex-shrink-0 border-b border-board-border bg-board-card px-6 py-3 md:px-10">
-          <div className="flex w-full items-center gap-3 rounded-xl border border-board-accent/20 bg-board-accent/10 px-4 py-3 flash-banner">
-            <span className="rounded-full bg-board-accent px-2 py-1 text-[10px] font-black uppercase tracking-[0.25em] text-slate-950">
-              Highlight
-            </span>
-            <div className="min-w-0 flex-1 overflow-hidden">
-              {highlightNotices.length ? (
-                <p className="truncate text-sm font-semibold text-board-text md:text-base">
-                  {highlightNotices[highlightIndex]?.title}
-                  <span className="ml-2 font-normal text-board-muted">
-                    {highlightNotices[highlightIndex]?.sender_name ? `by ${highlightNotices[highlightIndex].sender_name}` : ""}
-                  </span>
-                </p>
-              ) : (
-                <p className="text-sm font-semibold text-board-text md:text-base">
-                  Important notices and near-deadline updates will appear here.
-                </p>
-              )}
+        <div className="flex-shrink-0 border-b border-board-border bg-board-card px-6 py-2 md:px-10">
+          <div className="flex w-full flex-col gap-1 md:flex-row md:items-center">
+            <div className="flex w-full items-center gap-3 rounded-xl border border-board-accent/20 bg-board-accent/10 px-4 py-2 flash-banner md:w-2/3">
+              <span className="rounded-full bg-board-accent px-2 py-1 text-[10px] font-black uppercase tracking-[0.25em] text-slate-950">
+                Highlight
+              </span>
+              <div className="min-w-0 flex-1 overflow-hidden">
+                {highlightNotices.length ? (
+                  <p className="truncate text-sm font-semibold text-board-text md:text-base">
+                    {highlightNotices[highlightIndex]?.title}
+                  </p>
+                ) : (
+                  <p className="text-sm font-semibold text-board-text md:text-base">
+                    Important notices and near-deadline updates will appear here.
+                  </p>
+                )}
+              </div>
+              {highlightNotices[highlightIndex]?.sender_name ? (
+                <span className="ml-auto flex items-center gap-2 text-xs font-semibold text-board-muted">
+                  <span className="h-5 w-px bg-white/70" aria-hidden="true" />
+                  <span>by {highlightNotices[highlightIndex].sender_name}</span>
+                </span>
+              ) : null}
+            </div>
+            <div className="flex w-full items-center justify-end gap-3 md:w-1/3">
+              <p className="text-xs capitalize text-board-muted md:text-sm">{dateStr}</p>
+              <div className="flex items-center gap-2 rounded-full border border-board-border bg-board-surface px-3 py-1 text-xs font-semibold text-board-text">
+                <span>🌡 {tempLabel}</span>
+                <span className="text-board-muted">|</span>
+                <span>💧 {humidityLabel}</span>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Remove clock from main area, keep date below header */}
-        <div className="flex-shrink-0 border-b border-board-border bg-board-surface/70 px-6 py-2">
-          <div className="flex w-full items-center justify-end gap-4">
-            <p className="mt-1 text-xs capitalize text-board-muted md:text-sm">{dateStr}</p>
-            <div className="mt-1 flex items-center gap-2 rounded-full border border-board-border bg-board-surface px-3 py-1 text-xs font-semibold text-board-text">
-              <span>🌡 {tempLabel}</span>
-              <span className="text-board-muted">|</span>
-              <span>💧 {humidityLabel}</span>
-            </div>
-          </div>
-        </div>
-
-        <main className="relative flex-1 overflow-hidden px-6 py-5 md:px-10">
+        <main className="relative flex-1 overflow-hidden px-6 py-3 md:px-10">
           <div className="flex h-full w-full flex-col">
             {error ? (
-              <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
+              <div className="mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
             ) : null}
-
-            <div className="mb-3 flex items-center justify-end gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-board-muted">Showing: Year {selectedYear}</span>
-            </div>
 
             {yearFilteredNotices.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-board-muted">
@@ -417,7 +414,7 @@ export default function DisplayHomePage() {
             ) : (
               <div
                 ref={scrollContainerRef}
-                className="relative h-full overflow-y-auto pr-0 custom-scrollbar custom-scrollbar-board"
+                className="relative h-full -mr-3 overflow-y-auto pr-3 custom-scrollbar custom-scrollbar-board"
                 onMouseEnter={() => {
                   setIsAutoScrollPaused(true);
                   if (manualPauseTimeoutRef.current) {
@@ -432,7 +429,7 @@ export default function DisplayHomePage() {
                 onPointerDown={() => pauseAutoScroll(7000)}
               >
                 {/* Removed gradient overlay for notice section */}
-                <div className="space-y-6 pb-12">
+                <div className="space-y-3 pb-6">
                   {scrollNotices.map((notice, idx) => {
                     const nowMs = clock.getTime();
                     const deadlineMs = notice.end_at ? new Date(notice.end_at).getTime() : null;
@@ -441,13 +438,13 @@ export default function DisplayHomePage() {
                     return (
                       <article
                         key={`${notice.id}-${idx}`}
-                        className={`rounded-2xl border p-8 shadow-lg md:p-10 ${
+                        className={`rounded-2xl border p-6 shadow-lg md:p-8 ${
                           isNearDeadline ? "border-cyan-300/60 bg-cyan-950/35 text-board-text" : "border-board-border bg-board-card"
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-start justify-between gap-6">
                           <div className="min-w-0 flex-1">
-                            <div className="mb-2 flex items-center gap-2.5">
+                            <div className="mb-1 flex items-center gap-2.5">
                               <span className="text-xl text-board-accent">📌</span>
                               <h2 className="text-2xl font-bold leading-snug text-board-text md:text-3xl">{notice.title}</h2>
                             </div>
@@ -457,33 +454,32 @@ export default function DisplayHomePage() {
                                 <img
                                   src={notice.image_url}
                                   alt={notice.title}
-                                  className="mt-4 max-h-96 w-full rounded-xl object-contain transition hover:opacity-90"
+                                  className="mt-3 max-h-96 w-full rounded-xl object-contain transition hover:opacity-90"
                                 />
                               </a>
                             ) : null}
                           </div>
-                        </div>
-
-                        <div className="mt-6 border-t border-board-border/50 pt-4 text-xs text-board-muted">
-                          <span className="mr-3">From: {notice.sender_name || "Teacher"}</span>
-                          {notice.end_at ? (
-                            <span>
-                              Expires:{" "}
-                              {new Date(notice.end_at).toLocaleDateString("en-IN", {
-                                day: "2-digit",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
-                          ) : (
-                            <span>Posted: {formatPublished(notice.created_at)}</span>
-                          )}
-                          {isNearDeadline ? (
-                            <span className="ml-3 rounded border border-cyan-300/50 bg-cyan-950/40 px-2 py-0.5 text-cyan-100">
-                              {formatDeadlineCountdown(notice.end_at, clock)}
-                            </span>
-                          ) : null}
+                          <div className="flex flex-col items-end gap-1 text-xs text-board-muted">
+                            <span>From: {notice.sender_name || "Teacher"}</span>
+                            {notice.end_at ? (
+                              <span>
+                                Expires:{" "}
+                                {new Date(notice.end_at).toLocaleDateString("en-IN", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            ) : (
+                              <span>Posted: {formatPublished(notice.created_at)}</span>
+                            )}
+                            {isNearDeadline ? (
+                              <span className="rounded border border-cyan-300/50 bg-cyan-950/40 px-2 py-0.5 text-cyan-100">
+                                {formatDeadlineCountdown(notice.end_at, clock)}
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
                       </article>
                     );
@@ -494,7 +490,7 @@ export default function DisplayHomePage() {
           </div>
         </main>
 
-        <footer className="flex-shrink-0 border-t border-board-border bg-board-surface px-6 py-2.5">
+        <footer className="flex-shrink-0 border-t border-board-border bg-board-surface px-6 py-2">
           <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-board-muted">
             <span>Priority: 🔥 Fire Alert › ⚠️ Emergency › 📋 Normal Notices</span>
             <span>
