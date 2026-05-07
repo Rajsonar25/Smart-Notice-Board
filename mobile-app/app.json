@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "AISSMS IOIT Notices",
+    "slug": "aissms-ioit-notices",
+    "scheme": "aissms-ioit-notices",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.aissms.ioit.notices"
+    },
+    "android": {
+      "package": "com.aissms.ioit.notices",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "backendUrl": "https://smart-notice-board-kohl.vercel.app",
+      "supabaseUrl": "https://mswbwctpdjxcyldudgdl.supabase.co",
+      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1zd2J3Y3RwZGp4Y3lsZHVkZ2RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzNjkwNzcsImV4cCI6MjA4ODk0NTA3N30.nDKKl8_USVnL6UJX0CMooHIV4EYBGTi-yRvM2JZpSxs",
+      "oauthRedirectUrl": "exp://10.86.15.142:8081/--/auth/callback"
+    },
+    "plugins": [
+      "expo-web-browser"
+    ]
+  }
+}
