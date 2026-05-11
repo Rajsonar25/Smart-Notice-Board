@@ -3,7 +3,6 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { fetchAdminProfile } from "../api";
-import { APP_CONFIG } from "../config";
 import { supabase } from "../supabaseClient";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -21,8 +20,8 @@ function getTokensFromUrl(url) {
   };
 }
 
-export default function LoginScreen({ navigation, onLogin }) {
-  const redirectTo = APP_CONFIG.oauthRedirectUrl || Linking.createURL("auth/callback");
+export default function LoginScreen({ onLogin, onBack }) {
+  const redirectTo = Linking.createURL("auth/callback", { scheme: "aissms-ioit-notices" });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -76,7 +75,10 @@ export default function LoginScreen({ navigation, onLogin }) {
         throw new Error("Unable to start Google sign-in");
       }
 
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, {
+        preferEphemeralSession: true,
+        showInRecents: false,
+      });
       if (result.type !== "success") {
         return;
       }
@@ -113,10 +115,6 @@ export default function LoginScreen({ navigation, onLogin }) {
     }
   };
 
-  const openDisplay = () => {
-    navigation.navigate("PublicDisplay");
-  };
-
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.brandBlock}>
@@ -124,7 +122,7 @@ export default function LoginScreen({ navigation, onLogin }) {
           <Text style={styles.logoText}>SN</Text>
         </View>
         <Text style={styles.title}>Smart Notice Board</Text>
-        <Text style={styles.subtitle}>Admin Portal v2.0</Text>
+        <Text style={styles.subtitle}>Teacher/Admin Sign In</Text>
       </View>
 
       <View style={styles.card}>
@@ -158,15 +156,9 @@ export default function LoginScreen({ navigation, onLogin }) {
         <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin} disabled={googleLoading}>
           {googleLoading ? <ActivityIndicator color="#111827" /> : <Text style={styles.googleButtonText}>Continue with Google</Text>}
         </TouchableOpacity>
-        <Text style={styles.redirectHint}>OAuth redirect: {redirectTo}</Text>
 
-      </View>
-
-      <View style={styles.displayPanel}>
-        <Text style={styles.displayTitle}>Public Display Board</Text>
-        <Text style={styles.displayCopy}>Open the live notice display for classroom screens and hallway kiosks.</Text>
-        <TouchableOpacity style={styles.displayPanelButton} onPress={openDisplay}>
-          <Text style={styles.displayButtonText}>Open Display Page</Text>
+        <TouchableOpacity style={styles.backButton} onPress={onBack}>
+          <Text style={styles.backButtonText}>Back to role selection</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -268,55 +260,14 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontSize: 16,
   },
-  redirectHint: {
-    color: "#6b7280",
-    fontSize: 11,
-    lineHeight: 15,
-    marginTop: 8,
-  },
-  displayButton: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 12,
-    backgroundColor: "#f3f4f6",
-  },
-  displayButtonText: {
-    color: "#374151",
-    fontWeight: "800",
-    fontSize: 16,
-  },
-  displayPanel: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 16,
-    backgroundColor: "#ffffff",
-    padding: 22,
-    marginTop: 22,
+  backButton: {
+    marginTop: 16,
+    paddingVertical: 10,
     alignItems: "center",
   },
-  displayTitle: {
-    color: "#000000",
-    fontSize: 20,
-    fontWeight: "900",
-  },
-  displayCopy: {
-    color: "#6b7280",
-    textAlign: "center",
-    marginTop: 10,
-    lineHeight: 20,
-  },
-  displayPanelButton: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 18,
-    backgroundColor: "#f3f4f6",
+  backButtonText: {
+    color: "#4b5563",
+    fontWeight: "700",
   },
   error: {
     color: "#374151",

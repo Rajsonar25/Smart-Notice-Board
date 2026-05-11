@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as FileSystem from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchDisplayState } from "../api";
 import { filterActiveNotices } from "../utils/notices";
-
-const YEARS = [2, 3, 4];
 
 function formatPublished(value) {
   if (!value) return "";
@@ -15,9 +16,10 @@ function formatPublished(value) {
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export default function NoticeBoardScreen({ route }) {
+export default function NoticeBoardScreen({ route, navigation }) {
   const { boardId = "main-board", year } = route.params || {};
-  const [selectedYear, setSelectedYear] = useState(year || 2);
+  const insets = useSafeAreaInsets();
+  const [selectedYear, setSelectedYear] = useState(year ?? 2);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notices, setNotices] = useState([]);
@@ -26,11 +28,14 @@ export default function NoticeBoardScreen({ route }) {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
+  const [activeImageUrl, setActiveImageUrl] = useState(null);
+  const [downloadStatus, setDownloadStatus] = useState("");
 
   const loadNotices = useCallback(async () => {
     try {
       const data = await fetchDisplayState(boardId);
-      const filtered = filterActiveNotices(data.notices || [], selectedYear);
+      const effectiveYear = boardId === "main-board" ? null : selectedYear;
+      const filtered = filterActiveNotices(data.notices || [], effectiveYear);
       setNotices(filtered);
       setMode(data.mode || "normal");
       setAlert(data.alert || null);
@@ -46,10 +51,11 @@ export default function NoticeBoardScreen({ route }) {
   }, [boardId, selectedYear]);
 
   useEffect(() => {
-    if (year && year !== selectedYear) {
+    if (boardId === "main-board") return;
+    if (year !== null && year !== undefined && year !== selectedYear) {
       setSelectedYear(year);
     }
-  }, [year, selectedYear]);
+  }, [boardId, year, selectedYear]);
 
   useEffect(() => {
     setLoading(true);
@@ -76,6 +82,35 @@ export default function NoticeBoardScreen({ route }) {
   const highlightNotices = useMemo(() => notices.filter((notice) => notice.priority >= 2 || notice.end_at).slice(0, 5), [notices]);
   const timeStr = clock.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const dateStr = clock.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const showYearInfo = boardId !== "main-board";
+
+  const handleDownloadImage = async () => {
+    if (!activeImageUrl) return;
+    setDownloadStatus("Saving...");
+
+    const permission = await MediaLibrary.requestPermissionsAsync();
+    if (!permission.granted) {
+      setDownloadStatus("Storage permission denied.");
+      return;
+    }
+
+    try {
+      const extension = activeImageUrl.split("?")[0].split(".").pop() || "jpg";
+      const fileName = `notice-${Date.now()}.${extension}`;
+      const downloadPath = `${FileSystem.documentDirectory}${fileName}`;
+      const download = await FileSystem.downloadAsync(activeImageUrl, downloadPath);
+      const asset = await MediaLibrary.createAssetAsync(download.uri);
+      const album = await MediaLibrary.getAlbumAsync("Smart Notice Board");
+      if (album) {
+        await MediaLibrary.addAssetsToAlbumAsync([asset], album, false);
+      } else {
+        await MediaLibrary.createAlbumAsync("Smart Notice Board", asset, false);
+      }
+      setDownloadStatus("Saved to gallery.");
+    } catch (err) {
+      setDownloadStatus("Unable to save image.");
+    }
+  };
 
   if (loading) {
     return (
@@ -102,41 +137,47 @@ export default function NoticeBoardScreen({ route }) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandIcon}>
-            <Text style={styles.brandIconText}>SN</Text>
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}> 
+        <TouchableOpacity style={styles.menuButton} onPress={() => navigation.toggleDrawer()}>
+          <View style={styles.menuIcon}>
+            <View style={styles.menuLine} />
+            <View style={styles.menuLine} />
+            <View style={styles.menuLine} />
           </View>
-          <View>
-            <Text style={styles.heading}>SMART NOTICE BOARD</Text>
-            <Text style={styles.subheading}>{boardId}</Text>
-          </View>
+        </TouchableOpacity>
+        <View style={styles.topBarText}>
+          <Text style={styles.topBarTitle}>Notice Board</Text>
+          <Text style={styles.topBarSubtitle}>{boardId === "main-board" ? "Main Board" : boardId}</Text>
         </View>
-        <View style={styles.statusRow}>
-          <Text style={[styles.status, connected ? styles.live : styles.offline]}>{connected ? "LIVE" : "OFFLINE"}</Text>
-          <Text style={styles.time}>{timeStr}</Text>
+        <View style={styles.topBarLogo}>
+          <Text style={styles.topBarLogoText}>SN</Text>
         </View>
       </View>
 
       <View style={styles.highlightBar}>
-        <Text style={styles.highlightLabel}>Highlight</Text>
+        <Text style={styles.highlightLabel}>HIGHLIGHT</Text>
         <Text style={styles.highlightText} numberOfLines={1}>
-          {highlightNotices.length ? highlightNotices[0].title : "No highlighted notices for this year"}
+          {highlightNotices.length ? highlightNotices[0].title : "No highlighted notices right now"}
         </Text>
+        {highlightNotices[0]?.sender_name ? (
+          <View style={styles.highlightAuthor}>
+            <View style={styles.highlightDivider} />
+            <Text style={styles.highlightAuthorText}>by {highlightNotices[0].sender_name}</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.toolbar}>
-        <View>
-          <Text style={styles.date}>{dateStr}</Text>
-          <Text style={styles.filterLabel}>Filtering Year {selectedYear}</Text>
+        <View style={styles.toolbarRow}>
+          <View style={styles.toolbarLeft}>
+            <Text style={styles.date}>{dateStr}</Text>
+            {showYearInfo ? <Text style={styles.filterLabel}>Year {selectedYear}</Text> : null}
+          </View>
+          <View style={styles.statusRowCompact}>
+            <Text style={[styles.status, connected ? styles.live : styles.offline]}>{connected ? "LIVE" : "OFFLINE"}</Text>
+            <Text style={styles.time}>{timeStr}</Text>
+          </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.yearTabs}>
-          {YEARS.map((item) => (
-            <TouchableOpacity key={item} style={[styles.yearTab, selectedYear === item && styles.yearTabActive]} onPress={() => setSelectedYear(item)}>
-              <Text style={[styles.yearTabText, selectedYear === item && styles.yearTabTextActive]}>Year {item}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
       </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -153,15 +194,48 @@ export default function NoticeBoardScreen({ route }) {
               <Text style={styles.posted}>{formatPublished(item.created_at)}</Text>
             </View>
             <Text style={styles.title}>{item.title}</Text>
+            {item.image_url ? (
+              <TouchableOpacity activeOpacity={0.9} onPress={() => setActiveImageUrl(item.image_url)}>
+                <Image source={{ uri: item.image_url }} style={styles.noticeImage} resizeMode="cover" />
+              </TouchableOpacity>
+            ) : null}
             {item.content ? <Text style={styles.body}>{item.content}</Text> : null}
             <View style={styles.metaRow}>
               <Text style={styles.meta}>From: {item.sender_name || "Teacher"}</Text>
-              <Text style={styles.meta}>Target: Year {selectedYear}</Text>
+              {showYearInfo ? <Text style={styles.meta}>Target: Year {selectedYear}</Text> : null}
             </View>
           </View>
         )}
         ListEmptyComponent={<Text style={styles.empty}>No notices available.</Text>}
       />
+      <Modal
+        visible={Boolean(activeImageUrl)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setActiveImageUrl(null);
+          setDownloadStatus("");
+        }}
+      >
+        <View style={styles.imageOverlay}>
+          <TouchableOpacity style={styles.imageBackdrop} activeOpacity={1} onPress={() => setActiveImageUrl(null)} />
+          <View style={styles.imagePreview}>
+            <Image source={{ uri: activeImageUrl || "" }} style={styles.fullImage} resizeMode="contain" />
+            <View style={styles.imageActions}>
+              <TouchableOpacity
+                style={styles.downloadButton}
+                onPress={handleDownloadImage}
+              >
+                <Text style={styles.downloadText}>Save</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.closeButton} onPress={() => setActiveImageUrl(null)}>
+                <Text style={styles.closeText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            {downloadStatus ? <Text style={styles.downloadStatus}>{downloadStatus}</Text> : null}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -177,35 +251,70 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#020617",
   },
-  header: {
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#1e293b",
     backgroundColor: "#0f172a",
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 10,
+    paddingBottom: 12,
   },
-  brandRow: {
-    flexDirection: "row",
+  menuButton: {
+    borderWidth: 1,
+    borderColor: "#1e293b",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: "#020617",
+  },
+  menuText: {
+    color: "#e2e8f0",
+    fontWeight: "800",
+    fontSize: 12,
+    textTransform: "uppercase",
+  },
+  menuIcon: {
+    width: 20,
+    height: 14,
+    justifyContent: "space-between",
+  },
+  menuLine: {
+    height: 2,
+    borderRadius: 999,
+    backgroundColor: "#e2e8f0",
+  },
+  topBarText: {
+    flex: 1,
     alignItems: "center",
-    gap: 12,
   },
-  brandIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+  topBarTitle: {
+    color: "#f8fafc",
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  topBarSubtitle: {
+    color: "#94a3b8",
+    marginTop: 2,
+  },
+  topBarLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#22d3ee",
   },
-  brandIconText: {
+  topBarLogoText: {
     color: "#020617",
     fontWeight: "900",
   },
-  statusRow: {
+  statusRowCompact: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 10,
   },
   status: {
     borderWidth: 1,
@@ -264,6 +373,15 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 12,
   },
+  toolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  toolbarLeft: {
+    flex: 1,
+  },
   date: {
     color: "#f8fafc",
     fontWeight: "800",
@@ -274,37 +392,20 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 12,
   },
-  yearTabs: {
+  highlightAuthor: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
-  yearTab: {
-    borderWidth: 1,
-    borderColor: "#334155",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "#020617",
+  highlightDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: "rgba(226, 232, 240, 0.7)",
   },
-  yearTabActive: {
-    backgroundColor: "#22d3ee",
-    borderColor: "#22d3ee",
-  },
-  yearTabText: {
+  highlightAuthorText: {
     color: "#cbd5e1",
-    fontWeight: "800",
-  },
-  yearTabTextActive: {
-    color: "#020617",
-  },
-  heading: {
-    color: "#f8fafc",
-    fontSize: 16,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-  subheading: {
-    color: "#94a3b8",
-    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "600",
   },
   list: {
     paddingHorizontal: 12,
@@ -348,6 +449,66 @@ const styles = StyleSheet.create({
     color: "#cbd5e1",
     marginTop: 8,
     lineHeight: 21,
+  },
+  noticeImage: {
+    width: "100%",
+    height: 200,
+    borderRadius: 12,
+    marginTop: 10,
+    backgroundColor: "#0b1424",
+  },
+  imageOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(2, 6, 23, 0.92)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  imageBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  imagePreview: {
+    width: "100%",
+    maxWidth: 720,
+    height: "88%",
+    alignItems: "center",
+  },
+  imageActions: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 12,
+  },
+  downloadStatus: {
+    color: "#e2e8f0",
+    fontWeight: "700",
+    marginTop: 10,
+    textAlign: "center",
+  },
+  downloadButton: {
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    backgroundColor: "#22d3ee",
+  },
+  downloadText: {
+    color: "#020617",
+    fontWeight: "900",
+  },
+  closeButton: {
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#334155",
+    backgroundColor: "rgba(2, 6, 23, 0.8)",
+  },
+  closeText: {
+    color: "#e2e8f0",
+    fontWeight: "800",
+  },
+  fullImage: {
+    width: "100%",
+    flex: 1,
   },
   metaRow: {
     marginTop: 12,

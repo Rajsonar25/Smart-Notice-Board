@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveDisplayState } from "../../../../lib/server/priority";
+import { broadcastEmergencyPush } from "../../../../lib/server/pushNotifications";
 import { supabaseAdmin } from "../../../../lib/server/supabase";
 
 function validateDeviceKey(request) {
@@ -54,6 +55,7 @@ export async function POST(request) {
     .maybeSingle();
 
   let fireAlert = existingAlert;
+  let push = null;
 
   if (!fireAlert) {
     const { data: insertedAlert, error: alertError } = await supabaseAdmin
@@ -72,6 +74,11 @@ export async function POST(request) {
     }
 
     fireAlert = insertedAlert;
+    push = await broadcastEmergencyPush({
+      alertType: "fire",
+      message: fireAlert.message,
+      alertId: fireAlert.id,
+    });
   } else if (fireAlert.message !== alertMessage) {
     const { data: updatedAlert, error: updateAlertError } = await supabaseAdmin
       .from("alerts")
@@ -104,5 +111,5 @@ export async function POST(request) {
   );
 
   const state = await getActiveDisplayState();
-  return NextResponse.json({ fireLog, fireAlert, state }, { status: 201 });
+  return NextResponse.json({ fireLog, fireAlert, state, push }, { status: 201 });
 }

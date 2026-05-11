@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser, requireRole } from "../../../../lib/server/auth";
 import { getActiveDisplayState } from "../../../../lib/server/priority";
+import { broadcastEmergencyPush } from "../../../../lib/server/pushNotifications";
 import { supabaseAdmin } from "../../../../lib/server/supabase";
 
 export async function POST(request) {
@@ -28,6 +29,11 @@ export async function POST(request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  const push = await broadcastEmergencyPush({
+    alertType: "manual",
+    message: data.message,
+    alertId: data.id,
+  });
   const state = await getActiveDisplayState();
-  return NextResponse.json({ alert: data, state }, { status: 201 });
+  return NextResponse.json({ alert: data, state, push }, { status: 201 });
 }

@@ -1,12 +1,12 @@
 import "react-native-gesture-handler";
 
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import * as Linking from "expo-linking";
+import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createDrawerNavigator } from "@react-navigation/drawer";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
@@ -14,8 +14,11 @@ import Constants from "expo-constants";
 import BoardDrawerContent from "./src/components/BoardDrawerContent";
 import HomeScreen from "./src/screens/HomeScreen";
 import LoginScreen from "./src/screens/LoginScreen";
+import RoleSelectScreen from "./src/screens/RoleSelectScreen";
 import NoticeBoardScreen from "./src/screens/NoticeBoardScreen";
+import StudentLoginScreen from "./src/screens/StudentLoginScreen";
 import { fetchAdminProfile, fetchBoards, fetchNotices } from "./src/api";
+import { fetchBoardsPublic } from "./src/studentApi";
 import { supabase } from "./src/supabaseClient";
 
 const Stack = createNativeStackNavigator();
@@ -59,16 +62,25 @@ async function registerForPushNotificationsAsync() {
   }
 }
 
-function DrawerNavigator({ boards }) {
+function DrawerNavigator({ boards, defaultYear, notices, onLogout }) {
   return (
     <Drawer.Navigator
       screenOptions={{
+        headerShown: false,
         headerStyle: { backgroundColor: "#0b1424" },
         headerTintColor: "#e6edf7",
         sceneContainerStyle: { backgroundColor: "#0b1424" },
         drawerStyle: { backgroundColor: "#0b1424" },
       }}
-      drawerContent={(props) => <BoardDrawerContent {...props} boards={boards} />}
+      drawerContent={(props) => (
+        <BoardDrawerContent
+          {...props}
+          boards={boards}
+          notices={notices}
+          defaultYear={defaultYear}
+          onLogout={onLogout}
+        />
+      )}
     >
       <Drawer.Screen
         name="NoticeBoard"
@@ -93,41 +105,31 @@ function buildPublicBoards(notices) {
   }));
 }
 
-function getOAuthParams(url) {
-  const value = String(url || "");
-  const code = value.match(/[?#&]code=([^&]+)/)?.[1];
-  const queryOrHash = value.split("#")[1] || value.split("?")[1] || "";
-  const params = new URLSearchParams(queryOrHash);
-  return {
-    code: code ? decodeURIComponent(code) : "",
-    accessToken: params.get("access_token"),
-    refreshToken: params.get("refresh_token"),
-  };
-}
-
 export default function App() {
-  const [session, setSession] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [role, setRole] = useState(null);
+  const [adminSession, setAdminSession] = useState(null);
+  const [adminProfile, setAdminProfile] = useState(null);
+  const [studentProfile, setStudentProfile] = useState(null);
   const [boards, setBoards] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [studentNotices, setStudentNotices] = useState([]);
   const [pushToken, setPushToken] = useState(null);
 
   const hydrateSession = async (nextSession) => {
     if (!nextSession?.access_token) {
-      setSession(null);
-      setProfile(null);
+      setAdminSession(null);
+      setAdminProfile(null);
       return;
     }
 
     try {
       const profileData = await fetchAdminProfile(nextSession.access_token);
-      setSession(nextSession);
-      setProfile(profileData.user);
+      setAdminSession(nextSession);
+      setAdminProfile(profileData.user);
     } catch (err) {
       const message = err?.message || "";
       await supabase.auth.signOut();
-      setSession(null);
-      setProfile(null);
+      setAdminSession(null);
+      setAdminProfile(null);
       if (message.toLowerCase() === NON_ADMIN_MESSAGE) {
         throw new Error(NON_ADMIN_MESSAGE);
       }
@@ -136,113 +138,117 @@ export default function App() {
   };
 
   useEffect(() => {
-    let isMounted = true;
-
-    const handleAuthUrl = async (url) => {
-      const { code, accessToken, refreshToken } = getOAuthParams(url);
-      if (!code && (!accessToken || !refreshToken)) return;
-
-      try {
-        if (code) {
-          const { data: sessionData, error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) throw error;
-          await hydrateSession(sessionData.session);
-          return;
-        }
-
-        const { data: sessionData, error } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-        if (error) throw error;
-        await hydrateSession(sessionData.session);
-      } catch {
-        await supabase.auth.signOut();
-      }
-    };
-
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!isMounted) return;
-      if (data?.session) {
-        try {
-          await hydrateSession(data.session);
-        } catch {
-          if (isMounted) {
-            await supabase.auth.signOut();
-          }
-        }
-      }
-      setLoading(false);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (nextSession) {
-        hydrateSession(nextSession).catch(() => {});
-      } else {
-        setSession(null);
-        setProfile(null);
-      }
-    });
-
-    Linking.getInitialURL().then((url) => {
-      if (url) {
-        handleAuthUrl(url);
-      }
-    });
-
-    const urlListener = Linking.addEventListener("url", ({ url }) => {
-      handleAuthUrl(url);
-    });
-
-    return () => {
-      isMounted = false;
-      listener.subscription.unsubscribe();
-      urlListener.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!session?.access_token) {
-      fetchNotices()
-        .then((data) => setBoards(buildPublicBoards(data.notices || [])))
-        .catch(() => setBoards([{ board_id: "main-board", name: "Main Board" }]));
+    if (role === "admin" && adminSession?.access_token) {
+      fetchBoards(adminSession.access_token)
+        .then((data) => setBoards(data.boards || []))
+        .catch(() => setBoards([]));
       return;
     }
 
-    fetchBoards(session.access_token)
-      .then((data) => setBoards(data.boards || []))
-      .catch(() => setBoards([]));
-  }, [session?.access_token]);
+    if (role === "student" && studentProfile) {
+      fetchBoardsPublic()
+        .then((data) => {
+          if (data.length) {
+            setBoards(data);
+            return;
+          }
+          fetchNotices()
+            .then((noticeData) => setBoards(buildPublicBoards(noticeData.notices || [])))
+            .catch(() => setBoards([{ board_id: "main-board", name: "Main Board" }]));
+        })
+        .catch(() => {
+          fetchNotices()
+            .then((data) => setBoards(buildPublicBoards(data.notices || [])))
+            .catch(() => setBoards([{ board_id: "main-board", name: "Main Board" }]));
+        });
+
+      fetchNotices()
+        .then((data) => setStudentNotices(data.notices || []))
+        .catch(() => setStudentNotices([]));
+      return;
+    }
+
+    setBoards([{ board_id: "main-board", name: "Main Board" }]);
+    setStudentNotices([]);
+  }, [adminSession?.access_token, role, studentProfile]);
 
   useEffect(() => {
     registerForPushNotificationsAsync().then(setPushToken);
   }, []);
 
-  const handleLogin = async ({ session: nextSession, profile: nextProfile }) => {
+  const handleAdminLogin = async ({ session: nextSession, profile: nextProfile }) => {
     if (nextProfile) {
-      setSession(nextSession);
-      setProfile(nextProfile);
+      setAdminSession(nextSession);
+      setAdminProfile(nextProfile);
       return;
     }
 
     await hydrateSession(nextSession);
   };
 
+  const handleStudentLogin = (profile) => {
+    setStudentProfile(profile);
+  };
+
+  const handleRoleSelect = async (nextRole) => {
+    await supabase.auth.signOut();
+    setAdminSession(null);
+    setAdminProfile(null);
+    setStudentProfile(null);
+    setRole(nextRole);
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    setSession(null);
-    setProfile(null);
+    setAdminSession(null);
+    setAdminProfile(null);
+    setStudentProfile(null);
+    setRole(null);
   };
 
   const stackContent = useMemo(() => {
-    if (!session) {
+    if (!role) {
+      return (
+        <>
+          <Stack.Screen name="RoleSelect" options={{ headerShown: false }}>
+            {() => <RoleSelectScreen onSelectRole={handleRoleSelect} />}
+          </Stack.Screen>
+        </>
+      );
+    }
+
+    if (role === "student") {
+      if (!studentProfile) {
+        return (
+          <>
+            <Stack.Screen name="StudentLogin" options={{ headerShown: false }}>
+              {() => <StudentLoginScreen onLogin={handleStudentLogin} onBack={() => setRole(null)} pushToken={pushToken} />}
+            </Stack.Screen>
+          </>
+        );
+      }
+
+      return (
+        <>
+          <Stack.Screen name="StudentDrawer" options={{ headerShown: false }}>
+            {() => (
+              <DrawerNavigator
+                boards={boards}
+                defaultYear={studentProfile?.year}
+                onLogout={handleLogout}
+                notices={studentNotices}
+              />
+            )}
+          </Stack.Screen>
+        </>
+      );
+    }
+
+    if (!adminSession) {
       return (
         <>
           <Stack.Screen name="Login" options={{ headerShown: false }}>
-            {(props) => <LoginScreen {...props} onLogin={handleLogin} />}
-          </Stack.Screen>
-          <Stack.Screen name="PublicDisplay" options={{ headerShown: false }}>
-            {() => <DrawerNavigator boards={boards} />}
+            {(props) => <LoginScreen {...props} onLogin={handleAdminLogin} onBack={() => setRole(null)} />}
           </Stack.Screen>
         </>
       );
@@ -251,28 +257,22 @@ export default function App() {
     return (
       <>
         <Stack.Screen name="Home" options={{ headerShown: false }}>
-          {(props) => <HomeScreen {...props} profile={profile} onLogout={handleLogout} />}
+          {(props) => <HomeScreen {...props} profile={adminProfile} onLogout={handleLogout} />}
         </Stack.Screen>
         <Stack.Screen name="Drawer" options={{ headerShown: false }}>
-          {() => <DrawerNavigator boards={boards} />}
+          {() => <DrawerNavigator boards={boards} onLogout={handleLogout} />}
         </Stack.Screen>
       </>
     );
-  }, [session, profile, boards]);
-
-  if (loading) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator color="#22c7df" />
-      </View>
-    );
-  }
+  }, [adminProfile, adminSession, boards, pushToken, role, studentProfile]);
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>{stackContent}</Stack.Navigator>
-      </NavigationContainer>
+      <SafeAreaProvider>
+        <NavigationContainer>
+          <Stack.Navigator screenOptions={{ headerShown: false }}>{stackContent}</Stack.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
@@ -280,12 +280,6 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#0b1424",
-  },
-  loading: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
     backgroundColor: "#0b1424",
   },
 });

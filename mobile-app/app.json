@@ -15,10 +15,14 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.aissms.ioit.notices"
+      "bundleIdentifier": "com.aissms.ioit.notices",
+      "infoPlist": {
+        "NSPhotoLibraryAddUsageDescription": "Allow Smart Notice Board to save notice images to your photo library."
+      }
     },
     "android": {
       "package": "com.aissms.ioit.notices",
+      "permissions": ["READ_MEDIA_IMAGES", "WRITE_EXTERNAL_STORAGE"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -31,8 +35,7 @@
     "extra": {
       "backendUrl": "https://smart-notice-board-kohl.vercel.app",
       "supabaseUrl": "https://mswbwctpdjxcyldudgdl.supabase.co",
-      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1zd2J3Y3RwZGp4Y3lsZHVkZ2RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzNjkwNzcsImV4cCI6MjA4ODk0NTA3N30.nDKKl8_USVnL6UJX0CMooHIV4EYBGTi-yRvM2JZpSxs",
-      "oauthRedirectUrl": "exp://10.86.15.142:8081/--/auth/callback"
+      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1zd2J3Y3RwZGp4Y3lsZHVkZ2RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzNjkwNzcsImV4cCI6MjA4ODk0NTA3N30.nDKKl8_USVnL6UJX0CMooHIV4EYBGTi-yRvM2JZpSxs"
     },
     "plugins": [
       "expo-web-browser"
