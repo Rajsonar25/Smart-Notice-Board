@@ -110,9 +110,6 @@ function XIcon({ className }) {
 
 // ── main component ───────────────────────────────────────────────
 export default function HomePage() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [error, setError] = useState("");
   const [profile, setProfile] = useState(null);
@@ -479,42 +476,6 @@ export default function HomePage() {
     reader.readAsDataURL(file);
   }
 
-  async function handleLogin(event) {
-    event.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      if (!isSupabaseConfigured) {
-        throw new Error("Supabase env is missing. Create admin-web/.env.local from .env.example and restart.");
-      }
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) throw signInError;
-      const token = data.session && data.session.access_token;
-      if (!token) throw new Error("No access token returned");
-      setAccessToken(token);
-      const body = await callApi("/api/auth/me", "GET", undefined, token);
-      setProfile(body.user);
-      await loadNotices(token);
-      await loadActiveAlert(token);
-      await loadBoards(token);
-      await loadNotifications(token);
-    } catch (loginError) {
-      const msg = loginError && loginError.message ? loginError.message : "Login failed";
-      if (msg.toLowerCase() === NON_ADMIN_MESSAGE) {
-        await supabase.auth.signOut();
-      }
-      setError(
-        msg.toLowerCase() === NON_ADMIN_MESSAGE
-          ? NON_ADMIN_MESSAGE
-          : msg.toLowerCase().includes("invalid login credentials")
-          ? "Invalid email or password. Please check your credentials."
-          : msg
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function handleGoogleLogin() {
     setError("");
     try {
@@ -657,45 +618,13 @@ export default function HomePage() {
 
               <div className="rounded-2xl border border-gray-300 bg-white p-8 shadow-2xl">
                 <h2 className="mb-6 text-lg font-semibold text-black">Sign in to continue</h2>
-                <form className="space-y-4" onSubmit={handleLogin}>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-gray-500">Email address</label>
-                    <input
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@school.edu"
-                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-black placeholder-gray-400 transition focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-gray-500">Password</label>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-black placeholder-gray-400 transition focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-200"
-                    />
-                  </div>
-
+                <div className="space-y-4">
                   {error ? (
                     <div className="rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 text-sm text-gray-700">
                       {error}
                     </div>
                   ) : null}
 
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full rounded-lg bg-gray-200 px-4 py-2.5 font-semibold text-black shadow-lg transition hover:bg-gray-300 disabled:opacity-50"
-                  >
-                    {loading ? "Signing in…" : "Sign In"}
-                  </button>
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
@@ -711,7 +640,7 @@ export default function HomePage() {
                   >
                     Open Public Display Board
                   </Link>
-                </form>
+                </div>
               </div>
             </div>
           </section>

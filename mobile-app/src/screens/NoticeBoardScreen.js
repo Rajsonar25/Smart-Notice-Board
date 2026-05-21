@@ -3,7 +3,6 @@ import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Te
 import { fetchDisplayState } from "../api";
 import { filterActiveNotices } from "../utils/notices";
 
-const YEARS = [2, 3, 4];
 
 function formatPublished(value) {
   if (!value) return "";
@@ -15,7 +14,7 @@ function formatPublished(value) {
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export default function NoticeBoardScreen({ route }) {
+export default function NoticeBoardScreen({ route, navigation }) {
   const { boardId = "main-board", year } = route.params || {};
   const [selectedYear, setSelectedYear] = useState(year || 2);
   const [loading, setLoading] = useState(true);
@@ -103,18 +102,25 @@ export default function NoticeBoardScreen({ route }) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandIcon}>
-            <Text style={styles.brandIconText}>SN</Text>
-          </View>
-          <View>
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            style={styles.menuButton}
+            onPress={() => navigation?.openDrawer?.()}
+            activeOpacity={0.8}
+          >
+            <View style={styles.menuIcon}>
+              <View style={styles.menuLine} />
+              <View style={styles.menuLine} />
+              <View style={styles.menuLine} />
+            </View>
+          </TouchableOpacity>
+          <View style={styles.topBarText}>
             <Text style={styles.heading}>SMART NOTICE BOARD</Text>
             <Text style={styles.subheading}>{boardId}</Text>
           </View>
-        </View>
-        <View style={styles.statusRow}>
-          <Text style={[styles.status, connected ? styles.live : styles.offline]}>{connected ? "LIVE" : "OFFLINE"}</Text>
-          <Text style={styles.time}>{timeStr}</Text>
+          <View style={styles.brandIcon}>
+            <Text style={styles.brandIconText}>SN</Text>
+          </View>
         </View>
       </View>
 
@@ -126,17 +132,15 @@ export default function NoticeBoardScreen({ route }) {
       </View>
 
       <View style={styles.toolbar}>
-        <View>
-          <Text style={styles.date}>{dateStr}</Text>
-          <Text style={styles.filterLabel}>Filtering Year {selectedYear}</Text>
+        <View style={styles.toolbarRow}>
+          <View style={styles.toolbarLeft}>
+            <Text style={styles.date}>{dateStr}</Text>
+          </View>
+          <View style={styles.statusRowCompact}>
+            <Text style={[styles.status, connected ? styles.live : styles.offline]}>{connected ? "LIVE" : "OFFLINE"}</Text>
+            <Text style={styles.time}>{timeStr}</Text>
+          </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.yearTabs}>
-          {YEARS.map((item) => (
-            <TouchableOpacity key={item} style={[styles.yearTab, selectedYear === item && styles.yearTabActive]} onPress={() => setSelectedYear(item)}>
-              <Text style={[styles.yearTabText, selectedYear === item && styles.yearTabTextActive]}>Year {item}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
       </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -156,7 +160,6 @@ export default function NoticeBoardScreen({ route }) {
             {item.content ? <Text style={styles.body}>{item.content}</Text> : null}
             <View style={styles.metaRow}>
               <Text style={styles.meta}>From: {item.sender_name || "Teacher"}</Text>
-              <Text style={styles.meta}>Target: Year {selectedYear}</Text>
             </View>
           </View>
         )}
@@ -183,12 +186,33 @@ const styles = StyleSheet.create({
     backgroundColor: "#0f172a",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 10,
+    paddingTop: 45,
   },
-  brandRow: {
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 12,
+  },
+  menuButton: {
+    
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    
+  },
+  menuIcon: {
+    width: 20,
+    height: 14,
+    justifyContent: "space-between",
+  },
+  menuLine: {
+    height: 2,
+    borderRadius: 999,
+    backgroundColor: "#e2e8f0",
+  },
+  topBarText: {
+    flex: 1,
+    alignItems: "center",
   },
   brandIcon: {
     width: 42,
@@ -202,10 +226,10 @@ const styles = StyleSheet.create({
     color: "#020617",
     fontWeight: "900",
   },
-  statusRow: {
+  statusRowCompact: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 10,
   },
   status: {
     borderWidth: 1,
@@ -264,37 +288,19 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 12,
   },
+  toolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  toolbarLeft: {
+    flex: 1,
+  },
   date: {
     color: "#f8fafc",
     fontWeight: "800",
     fontSize: 16,
-  },
-  filterLabel: {
-    color: "#94a3b8",
-    marginTop: 2,
-    fontSize: 12,
-  },
-  yearTabs: {
-    gap: 8,
-  },
-  yearTab: {
-    borderWidth: 1,
-    borderColor: "#334155",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "#020617",
-  },
-  yearTabActive: {
-    backgroundColor: "#22d3ee",
-    borderColor: "#22d3ee",
-  },
-  yearTabText: {
-    color: "#cbd5e1",
-    fontWeight: "800",
-  },
-  yearTabTextActive: {
-    color: "#020617",
   },
   heading: {
     color: "#f8fafc",

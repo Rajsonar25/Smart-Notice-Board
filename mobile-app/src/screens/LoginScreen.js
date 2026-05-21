@@ -1,8 +1,7 @@
 import { useState } from "react";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { fetchAdminProfile } from "../api";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { APP_CONFIG } from "../config";
 import { supabase } from "../supabaseClient";
 
@@ -23,37 +22,8 @@ function getTokensFromUrl(url) {
 
 export default function LoginScreen({ navigation, onLogin }) {
   const redirectTo = APP_CONFIG.oauthRedirectUrl || Linking.createURL("auth/callback");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
-
-  const handleLogin = async () => {
-    setLoading(true);
-    setError("");
-
-    const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-
-    if (authError || !data?.session) {
-      setLoading(false);
-      setError(authError?.message || "Unable to sign in");
-      return;
-    }
-
-    try {
-      const profile = await fetchAdminProfile(data.session.access_token);
-      onLogin({ session: data.session, profile: profile.user });
-    } catch (err) {
-      await supabase.auth.signOut();
-      setError(err.message || "Account is not authorized");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
@@ -113,10 +83,6 @@ export default function LoginScreen({ navigation, onLogin }) {
     }
   };
 
-  const openDisplay = () => {
-    navigation.navigate("PublicDisplay");
-  };
-
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.brandBlock}>
@@ -129,44 +95,14 @@ export default function LoginScreen({ navigation, onLogin }) {
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Sign in to continue</Text>
-        <Text style={styles.label}>Email address</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="you@school.edu"
-          placeholderTextColor="#9ca3af"
-          autoCapitalize="none"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor="#9ca3af"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
-
         {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
-          {loading ? <ActivityIndicator color="#111827" /> : <Text style={styles.buttonText}>Sign In</Text>}
-        </TouchableOpacity>
 
         <TouchableOpacity style={styles.googleButton} onPress={handleGoogleLogin} disabled={googleLoading}>
           {googleLoading ? <ActivityIndicator color="#111827" /> : <Text style={styles.googleButtonText}>Continue with Google</Text>}
         </TouchableOpacity>
-        <Text style={styles.redirectHint}>OAuth redirect: {redirectTo}</Text>
 
-      </View>
-
-      <View style={styles.displayPanel}>
-        <Text style={styles.displayTitle}>Public Display Board</Text>
-        <Text style={styles.displayCopy}>Open the live notice display for classroom screens and hallway kiosks.</Text>
-        <TouchableOpacity style={styles.displayPanelButton} onPress={openDisplay}>
-          <Text style={styles.displayButtonText}>Open Display Page</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <Text style={styles.backButtonText}>Back</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -226,34 +162,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     marginBottom: 18,
   },
-  label: {
-    color: "#6b7280",
-    fontWeight: "700",
-    fontSize: 13,
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: "#111827",
-    marginBottom: 12,
-    backgroundColor: "#ffffff",
-  },
-  button: {
-    backgroundColor: "#e5e7eb",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 8,
-  },
-  buttonText: {
-    color: "#000000",
-    fontWeight: "800",
-    fontSize: 16,
-  },
   googleButton: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -274,49 +182,19 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     marginTop: 8,
   },
-  displayButton: {
+  backButton: {
     borderWidth: 1,
     borderColor: "#d1d5db",
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: "center",
     marginTop: 12,
-    backgroundColor: "#f3f4f6",
+    backgroundColor: "#ffffff",
   },
-  displayButtonText: {
-    color: "#374151",
+  backButtonText: {
+    color: "#111827",
     fontWeight: "800",
     fontSize: 16,
-  },
-  displayPanel: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 16,
-    backgroundColor: "#ffffff",
-    padding: 22,
-    marginTop: 22,
-    alignItems: "center",
-  },
-  displayTitle: {
-    color: "#000000",
-    fontSize: 20,
-    fontWeight: "900",
-  },
-  displayCopy: {
-    color: "#6b7280",
-    textAlign: "center",
-    marginTop: 10,
-    lineHeight: 20,
-  },
-  displayPanelButton: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 18,
-    backgroundColor: "#f3f4f6",
   },
   error: {
     color: "#374151",

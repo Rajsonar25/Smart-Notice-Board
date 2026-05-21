@@ -15,6 +15,8 @@ import BoardDrawerContent from "./src/components/BoardDrawerContent";
 import HomeScreen from "./src/screens/HomeScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import NoticeBoardScreen from "./src/screens/NoticeBoardScreen";
+import RoleSelectScreen from "./src/screens/RoleSelectScreen";
+import StudentAuthScreen from "./src/screens/StudentAuthScreen";
 import { fetchAdminProfile, fetchBoards, fetchNotices } from "./src/api";
 import { supabase } from "./src/supabaseClient";
 
@@ -59,7 +61,7 @@ async function registerForPushNotificationsAsync() {
   }
 }
 
-function DrawerNavigator({ boards }) {
+function DrawerNavigator({ boards, student, onStudentLogout }) {
   return (
     <Drawer.Navigator
       screenOptions={{
@@ -68,13 +70,13 @@ function DrawerNavigator({ boards }) {
         sceneContainerStyle: { backgroundColor: "#0b1424" },
         drawerStyle: { backgroundColor: "#0b1424" },
       }}
-      drawerContent={(props) => <BoardDrawerContent {...props} boards={boards} />}
+      drawerContent={(props) => <BoardDrawerContent {...props} boards={boards} student={student} onStudentLogout={onStudentLogout} />}
     >
       <Drawer.Screen
         name="NoticeBoard"
         component={NoticeBoardScreen}
-        initialParams={{ boardId: "main-board", year: null }}
-        options={{ title: "Notice Board" }}
+        initialParams={{ boardId: "main-board", year: student?.year || 2 }}
+        options={{ title: "Notice Board", headerShown: false }}
       />
     </Drawer.Navigator>
   );
@@ -108,6 +110,7 @@ function getOAuthParams(url) {
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [student, setStudent] = useState(null);
   const [boards, setBoards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pushToken, setPushToken] = useState(null);
@@ -234,31 +237,60 @@ export default function App() {
     setProfile(null);
   };
 
+  const handleStudentLogin = (studentProfile) => {
+    setStudent(studentProfile || null);
+  };
+
+  const handleStudentLogout = () => {
+    setStudent(null);
+  };
+
+  const handleStudentLogoutWithNavigation = async () => {
+    setStudent(null);
+  };
+
   const stackContent = useMemo(() => {
-    if (!session) {
+    if (session) {
       return (
         <>
-          <Stack.Screen name="Login" options={{ headerShown: false }}>
-            {(props) => <LoginScreen {...props} onLogin={handleLogin} />}
+          <Stack.Screen name="Home" options={{ headerShown: false }}>
+            {(props) => <HomeScreen {...props} profile={profile} onLogout={handleLogout} />}
           </Stack.Screen>
-          <Stack.Screen name="PublicDisplay" options={{ headerShown: false }}>
-            {() => <DrawerNavigator boards={boards} />}
+          <Stack.Screen name="Drawer" options={{ headerShown: false }}>
+          {() => <DrawerNavigator boards={boards} student={profile} onStudentLogout={() => {}} />}
           </Stack.Screen>
         </>
       );
     }
 
+    if (student) {
+      const logoutStudent = () => {
+        setStudent(null);
+      };
+      return (
+        <Stack.Screen name="PublicDisplay" options={{ headerShown: false }}>
+          {() => <DrawerNavigator boards={boards} student={student} onStudentLogout={logoutStudent} />}
+        </Stack.Screen>
+      );
+    }
+
     return (
       <>
-        <Stack.Screen name="Home" options={{ headerShown: false }}>
-          {(props) => <HomeScreen {...props} profile={profile} onLogout={handleLogout} />}
+        <Stack.Screen name="RoleSelect" options={{ headerShown: false }}>
+          {(props) => <RoleSelectScreen {...props} />}
         </Stack.Screen>
-        <Stack.Screen name="Drawer" options={{ headerShown: false }}>
+        <Stack.Screen name="StudentAuth" options={{ headerShown: false }}>
+          {(props) => <StudentAuthScreen {...props} onStudentLogin={handleStudentLogin} />}
+        </Stack.Screen>
+        <Stack.Screen name="Login" options={{ headerShown: false }}>
+          {(props) => <LoginScreen {...props} onLogin={handleLogin} />}
+        </Stack.Screen>
+        <Stack.Screen name="PublicDisplay" options={{ headerShown: false }}>
           {() => <DrawerNavigator boards={boards} />}
         </Stack.Screen>
       </>
     );
-  }, [session, profile, boards]);
+  }, [session, profile, boards, student]);
 
   if (loading) {
     return (
@@ -271,7 +303,12 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>{stackContent}</Stack.Navigator>
+        <Stack.Navigator
+          screenOptions={{ headerShown: false }}
+          initialRouteName={session ? "Home" : student ? "PublicDisplay" : "RoleSelect"}
+        >
+          {stackContent}
+        </Stack.Navigator>
       </NavigationContainer>
     </GestureHandlerRootView>
   );
