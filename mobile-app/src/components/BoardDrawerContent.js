@@ -9,17 +9,9 @@ export default function BoardDrawerContent({ navigation, boards, state, student,
   const [yearOpen, setYearOpen] = useState(false);
   const studentInitial = (student?.email || "S").charAt(0).toUpperCase();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (onStudentLogout) {
-      onStudentLogout();
-    }
-    // Reset navigation to RoleSelect after logout
-    const parent = navigation.getParent();
-    if (parent) {
-      parent.reset({
-        index: 0,
-        routes: [{ name: "RoleSelect" }],
-      });
+      await onStudentLogout();
     }
   };
   const boardMap = new Map();

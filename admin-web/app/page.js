@@ -84,6 +84,14 @@ function FireIcon({ className }) {
   );
 }
 
+function MonitorIcon({ className }) {
+  return (
+    <svg className={className || "h-5 w-5"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 17H7a2 2 0 01-2-2V5a2 2 0 012-2h10a2 2 0 012 2v10a2 2 0 01-2 2h-2m-6 0v2m6-2v2m-6 0h6" />
+    </svg>
+  );
+}
+
 function CheckIcon({ className }) {
   return (
     <svg className={className || "h-4 w-4"} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -433,6 +441,21 @@ export default function HomePage() {
   }, [profile, accessToken, activeTab, loadIotStatus, loadNotifications]);
 
   useEffect(() => {
+    if (!profile || !accessToken || activeTab !== "devices") {
+      return;
+    }
+
+    loadIotStatus(accessToken).catch(() => {});
+    loadBoards(accessToken).catch(() => {});
+    const interval = setInterval(() => {
+      loadIotStatus(accessToken).catch(() => {});
+      loadBoards(accessToken).catch(() => {});
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [profile, accessToken, activeTab, loadIotStatus, loadBoards]);
+
+  useEffect(() => {
     if (!profile || !accessToken || activeTab !== "notices") {
       return;
     }
@@ -760,6 +783,22 @@ export default function HomePage() {
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500"></span>
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("devices");
+              loadIotStatus(accessToken);
+              loadBoards(accessToken);
+            }}
+            className={`flex items-center gap-2 rounded-lg px-6 py-3 text-base font-semibold transition-all ${
+              activeTab === "devices"
+                ? "bg-gray-200 text-black shadow-md"
+                : "text-gray-500 hover:bg-gray-100 hover:text-black"
+            }`}
+          >
+            <MonitorIcon className="h-5 w-5" />
+            Devices
           </button>
         </div>
 
@@ -1311,6 +1350,124 @@ export default function HomePage() {
               </div>
             )}
 
+            {/* Recent Notifications */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-slate-800">Recent Notifications</h2>
+                <button
+                  type="button"
+                  onClick={() => loadNotifications(accessToken)}
+                  disabled={refreshing.notifications}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
+                >
+                  <RefreshIcon className={`h-3.5 w-3.5 ${refreshing.notifications ? 'animate-spin' : ''}`} />
+                  {refreshing.notifications ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+              {notificationTypes.length ? (
+                <fieldset className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <legend className="px-1 text-sm font-semibold text-slate-700">Filter Notification Type</legend>
+                  <p className="mb-2 text-xs text-slate-500">Tick one or more types. If none are selected, all types are shown.</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {notificationTypes.map((type) => {
+                      const checked = emergencyFilters.notificationTypes.includes(type);
+                      return (
+                        <label
+                          key={type}
+                          className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
+                            checked
+                              ? "border-slate-700 bg-slate-100 shadow-sm"
+                              : "border-slate-200 bg-white hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="truncate text-sm font-semibold capitalize text-slate-800">{type}</span>
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-slate-700"
+                              checked={checked}
+                              onChange={() => {
+                                setEmergencyFilters((prev) => {
+                                  const current = new Set(prev.notificationTypes);
+                                  if (checked) {
+                                    current.delete(type);
+                                  } else {
+                                    current.add(type);
+                                  }
+                                  return { ...prev, notificationTypes: Array.from(current) };
+                                });
+                              }}
+                            />
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ) : null}
+              {!notifications.length ? (
+                <p className="text-sm text-slate-500 py-8 text-center">No notifications yet.</p>
+              ) : (
+                <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar">
+                  {filteredNotifications.map((item) => (
+                    <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4 hover:shadow-sm transition">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-slate-800">{item.message}</p>
+                          <div className="mt-2 flex items-center gap-2">
+                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
+                              {item.type || item.event_type || "event"}
+                            </span>
+                            <span className="text-xs text-slate-400" title={formatDate(item.created_at)}>
+                              {getRelativeTime(item.created_at)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {!filteredNotifications.length ? (
+                    <p className="py-3 text-center text-xs text-slate-500">No notifications match the selected checkbox filters.</p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            {/* Info grid */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[
+                {
+                  icon: "🔥",
+                  title: "Fire Alert",
+                  bg: "bg-gradient-to-br from-rose-50 to-red-50 border-rose-200",
+                  desc: "Triggered automatically by IoT sensors. Highest priority — overrides everything.",
+                },
+                {
+                  icon: "⚠️",
+                  title: "Manual Emergency",
+                  bg: "bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200",
+                  desc: "Triggered by admin from this panel. Broadcasts custom message instantly.",
+                },
+                {
+                  icon: "📋",
+                  title: "Normal Mode",
+                  bg: "bg-gradient-to-br from-emerald-50 to-green-50 border-emerald-200",
+                  desc: "Displays scheduled notices in order. Expired notices are hidden automatically.",
+                },
+              ].map((item) => (
+                <div key={item.title} className={`rounded-2xl border p-5 shadow-sm ${item.bg}`}>
+                  <p className="text-3xl mb-2">{item.icon}</p>
+                  <p className="font-semibold text-slate-800">{item.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* DEVICES TAB */}
+        {activeTab === "devices" ? (
+          <div className="space-y-6">
             {/* IoT Device Status */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="mb-4 flex items-center justify-between">
@@ -1535,119 +1692,6 @@ export default function HomePage() {
                   ) : null}
                 </div>
               )}
-            </div>
-
-            {/* Recent Notifications */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-slate-800">Recent Notifications</h2>
-                <button
-                  type="button"
-                  onClick={() => loadNotifications(accessToken)}
-                  disabled={refreshing.notifications}
-                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
-                >
-                  <RefreshIcon className={`h-3.5 w-3.5 ${refreshing.notifications ? 'animate-spin' : ''}`} />
-                  {refreshing.notifications ? 'Refreshing...' : 'Refresh'}
-                </button>
-              </div>
-              {notificationTypes.length ? (
-                <fieldset className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <legend className="px-1 text-sm font-semibold text-slate-700">Filter Notification Type</legend>
-                  <p className="mb-2 text-xs text-slate-500">Tick one or more types. If none are selected, all types are shown.</p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {notificationTypes.map((type) => {
-                      const checked = emergencyFilters.notificationTypes.includes(type);
-                      return (
-                        <label
-                          key={type}
-                          className={`cursor-pointer rounded-xl border px-3 py-2 transition-all ${
-                            checked
-                              ? "border-slate-700 bg-slate-100 shadow-sm"
-                              : "border-slate-200 bg-white hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="truncate text-sm font-semibold capitalize text-slate-800">{type}</span>
-                            <input
-                              type="checkbox"
-                              className="h-4 w-4 accent-slate-700"
-                              checked={checked}
-                              onChange={() => {
-                                setEmergencyFilters((prev) => {
-                                  const current = new Set(prev.notificationTypes);
-                                  if (checked) {
-                                    current.delete(type);
-                                  } else {
-                                    current.add(type);
-                                  }
-                                  return { ...prev, notificationTypes: Array.from(current) };
-                                });
-                              }}
-                            />
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              ) : null}
-              {!notifications.length ? (
-                <p className="text-sm text-slate-500 py-8 text-center">No notifications yet.</p>
-              ) : (
-                <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar">
-                  {filteredNotifications.map((item) => (
-                    <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4 hover:shadow-sm transition">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1">
-                          <p className="text-sm font-medium text-slate-800">{item.message}</p>
-                          <div className="mt-2 flex items-center gap-2">
-                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
-                              {item.type || item.event_type || "event"}
-                            </span>
-                            <span className="text-xs text-slate-400" title={formatDate(item.created_at)}>
-                              {getRelativeTime(item.created_at)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {!filteredNotifications.length ? (
-                    <p className="py-3 text-center text-xs text-slate-500">No notifications match the selected checkbox filters.</p>
-                  ) : null}
-                </div>
-              )}
-            </div>
-
-            {/* Info grid */}
-            <div className="grid gap-4 sm:grid-cols-3">
-              {[
-                {
-                  icon: "🔥",
-                  title: "Fire Alert",
-                  bg: "bg-gradient-to-br from-rose-50 to-red-50 border-rose-200",
-                  desc: "Triggered automatically by IoT sensors. Highest priority — overrides everything.",
-                },
-                {
-                  icon: "⚠️",
-                  title: "Manual Emergency",
-                  bg: "bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200",
-                  desc: "Triggered by admin from this panel. Broadcasts custom message instantly.",
-                },
-                {
-                  icon: "📋",
-                  title: "Normal Mode",
-                  bg: "bg-gradient-to-br from-emerald-50 to-green-50 border-emerald-200",
-                  desc: "Displays scheduled notices in order. Expired notices are hidden automatically.",
-                },
-              ].map((item) => (
-                <div key={item.title} className={`rounded-2xl border p-5 shadow-sm ${item.bg}`}>
-                  <p className="text-3xl mb-2">{item.icon}</p>
-                  <p className="font-semibold text-slate-800">{item.title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{item.desc}</p>
-                </div>
-              ))}
             </div>
           </div>
         ) : null}

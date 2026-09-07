@@ -1,6 +1,6 @@
 import "react-native-gesture-handler";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import * as Linking from "expo-linking";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -114,6 +114,7 @@ export default function App() {
   const [boards, setBoards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pushToken, setPushToken] = useState(null);
+  const navigationRef = useRef(null);
 
   const hydrateSession = async (nextSession) => {
     if (!nextSession?.access_token) {
@@ -221,6 +222,16 @@ export default function App() {
     registerForPushNotificationsAsync().then(setPushToken);
   }, []);
 
+  useEffect(() => {
+    if (loading) return;
+    if (!session && !student) {
+      navigationRef.current?.resetRoot({
+        index: 0,
+        routes: [{ name: "RoleSelect" }],
+      });
+    }
+  }, [loading, session, student]);
+
   const handleLogin = async ({ session: nextSession, profile: nextProfile }) => {
     if (nextProfile) {
       setSession(nextSession);
@@ -243,11 +254,13 @@ export default function App() {
 
   const handleStudentLogout = () => {
     setStudent(null);
+    navigationRef.current?.resetRoot({
+      index: 0,
+      routes: [{ name: "RoleSelect" }],
+    });
   };
 
-  const handleStudentLogoutWithNavigation = async () => {
-    setStudent(null);
-  };
+  const navigationKey = session ? "admin" : student ? "student" : "guest";
 
   const stackContent = useMemo(() => {
     if (session) {
@@ -264,12 +277,9 @@ export default function App() {
     }
 
     if (student) {
-      const logoutStudent = () => {
-        setStudent(null);
-      };
       return (
         <Stack.Screen name="PublicDisplay" options={{ headerShown: false }}>
-          {() => <DrawerNavigator boards={boards} student={student} onStudentLogout={logoutStudent} />}
+          {() => <DrawerNavigator boards={boards} student={student} onStudentLogout={handleStudentLogout} />}
         </Stack.Screen>
       );
     }
@@ -290,7 +300,7 @@ export default function App() {
         </Stack.Screen>
       </>
     );
-  }, [session, profile, boards, student]);
+  }, [session, profile, boards, student, handleStudentLogout]);
 
   if (loading) {
     return (
@@ -302,8 +312,9 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <NavigationContainer>
+      <NavigationContainer ref={navigationRef}>
         <Stack.Navigator
+          key={navigationKey}
           screenOptions={{ headerShown: false }}
           initialRouteName={session ? "Home" : student ? "PublicDisplay" : "RoleSelect"}
         >

@@ -467,7 +467,7 @@ export default function DisplayHomePage() {
                               </p>
                             ) : null}
                             {notice.notice_type === "image" && notice.image_url ? (
-                              <a href={notice.image_url} target="_blank" rel="noreferrer" title="Open image in full view">
+                              <a href={notice.image_url} title="Open image in full view">
                                 <img
                                   src={notice.image_url}
                                   alt={notice.title}

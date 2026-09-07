@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as FileSystem from "expo-file-system";
+import * as MediaLibrary from "expo-media-library";
 import { fetchDisplayState } from "../api";
 import { filterActiveNotices } from "../utils/notices";
 
@@ -25,6 +27,9 @@ export default function NoticeBoardScreen({ route, navigation }) {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(() => new Date());
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerImage, setViewerImage] = useState(null);
+  const [downloading, setDownloading] = useState(false);
 
   const loadNotices = useCallback(async () => {
     try {
@@ -71,6 +76,42 @@ export default function NoticeBoardScreen({ route, navigation }) {
     setRefreshing(true);
     await loadNotices();
   };
+
+  const downloadImage = useCallback(async (imageUrl) => {
+    if (!imageUrl || downloading) return;
+
+    try {
+      setDownloading(true);
+      const permission = await MediaLibrary.requestPermissionsAsync();
+      if (permission.status !== "granted") {
+        Alert.alert("Permission needed", "Allow photo access to save images to your gallery.");
+        return;
+      }
+
+      const filename = imageUrl.split("/").pop() || `notice-${Date.now()}.jpg`;
+      const targetUri = `${FileSystem.cacheDirectory}${filename}`;
+      const download = await FileSystem.downloadAsync(imageUrl, targetUri);
+      const asset = await MediaLibrary.createAssetAsync(download.uri);
+      await MediaLibrary.createAlbumAsync("SmartNoticeBoard", asset, false);
+      Alert.alert("Saved", "Image saved to your gallery.");
+    } catch (err) {
+      Alert.alert("Download failed", err?.message || "Unable to save image.");
+    } finally {
+      setDownloading(false);
+    }
+  }, [downloading]);
+
+  const openImageViewer = useCallback((imageUrl) => {
+    if (!imageUrl) return;
+    setViewerImage(imageUrl);
+    setViewerVisible(true);
+    downloadImage(imageUrl);
+  }, [downloadImage]);
+
+  const closeImageViewer = useCallback(() => {
+    setViewerVisible(false);
+    setViewerImage(null);
+  }, []);
 
   const highlightNotices = useMemo(() => notices.filter((notice) => notice.priority >= 2 || notice.end_at).slice(0, 5), [notices]);
   const timeStr = clock.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -158,6 +199,11 @@ export default function NoticeBoardScreen({ route, navigation }) {
             </View>
             <Text style={styles.title}>{item.title}</Text>
             {item.content ? <Text style={styles.body}>{item.content}</Text> : null}
+            {item.notice_type === "image" && (item.image_url || item.imageUrl) ? (
+              <Pressable onPress={() => openImageViewer(item.image_url || item.imageUrl)}>
+                <Image source={{ uri: item.image_url || item.imageUrl }} style={styles.noticeImage} resizeMode="cover" />
+              </Pressable>
+            ) : null}
             <View style={styles.metaRow}>
               <Text style={styles.meta}>From: {item.sender_name || "Teacher"}</Text>
             </View>
@@ -165,6 +211,22 @@ export default function NoticeBoardScreen({ route, navigation }) {
         )}
         ListEmptyComponent={<Text style={styles.empty}>No notices available.</Text>}
       />
+
+      <Modal visible={viewerVisible} transparent animationType="fade" onRequestClose={closeImageViewer}>
+        <View style={styles.viewerBackdrop}>
+          {viewerImage ? (
+            <Image source={{ uri: viewerImage }} style={styles.viewerImage} resizeMode="contain" />
+          ) : null}
+          <View style={styles.viewerActions}>
+            <TouchableOpacity style={styles.viewerButton} onPress={() => downloadImage(viewerImage)} disabled={downloading}>
+              <Text style={styles.viewerButtonText}>{downloading ? "Saving..." : "Download"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.viewerButton, styles.viewerCloseButton]} onPress={closeImageViewer}>
+              <Text style={[styles.viewerButtonText, styles.viewerCloseText]}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -355,6 +417,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
     lineHeight: 21,
   },
+  noticeImage: {
+    marginTop: 12,
+    width: "100%",
+    height: 180,
+    borderRadius: 12,
+    backgroundColor: "#0b1424",
+  },
   metaRow: {
     marginTop: 12,
     gap: 4,
@@ -372,6 +441,43 @@ const styles = StyleSheet.create({
     color: "#f87171",
     marginHorizontal: 12,
     marginBottom: 8,
+  },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: "#020617",
+  },
+  viewerImage: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+    backgroundColor: "#020617",
+  },
+  viewerActions: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    bottom: 24,
+    flexDirection: "row",
+    gap: 12,
+  },
+  viewerButton: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#1e293b",
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "#22d3ee",
+  },
+  viewerCloseButton: {
+    backgroundColor: "#0b1424",
+  },
+  viewerButtonText: {
+    color: "#020617",
+    fontWeight: "900",
+  },
+  viewerCloseText: {
+    color: "#e2e8f0",
   },
   emergency: {
     flex: 1,

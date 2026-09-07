@@ -23,7 +23,12 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_AUDIO",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -35,7 +40,14 @@
       "oauthRedirectUrl": "exp://10.86.15.142:8081/--/auth/callback"
     },
     "plugins": [
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Smart Notice Board to access your photos.",
+          "savePhotosPermission": "Allow Smart Notice Board to save images to your gallery."
+        }
+      ]
     ]
   }
 }
