@@ -8,7 +8,55 @@
 ## Authentication rules
 
 - Admin/teacher endpoints require Authorization: Bearer <token>.
+- `/api/auth/me` requires a valid Supabase token and an `admin` profile for dashboard access.
+- Admin approval endpoints use the server-only Supabase service-role client.
+- Approval list and decision endpoints require the authenticated email to match `SUPERADMIN_EMAIL`.
 - Device endpoints accept x-device-key if IOT_DEVICE_KEY is configured.
+
+## Admin approval endpoints
+
+### POST /api/admin-requests/signup
+
+Public login-page endpoint for email/password access requests.
+
+Request body:
+
+```json
+{
+  "displayName": "Teacher Name",
+  "email": "teacher@example.com",
+  "password": "at-least-8-characters"
+}
+```
+
+The server creates or reuses the Supabase Auth user, stores a pending row in `admin_approval_requests`, and sends an email through Brevo. Repeated pending requests are safe to retry.
+
+### POST /api/admin-requests/google
+
+Authenticated endpoint called after a Google user is rejected by `/api/auth/me`. It creates a pending request using the Google account email and sends the superadmin an email. A pending request is not emailed repeatedly.
+
+### GET /api/admin-requests
+
+Superadmin-only endpoint returning approval requests ordered by creation time.
+
+### POST /api/admin-requests/approve
+
+Superadmin-only endpoint.
+
+Request body:
+
+```json
+{
+  "requestId": "request-uuid",
+  "decision": "approve"
+}
+```
+
+`decision` can be `approve` or `reject`. Approval upserts the user's profile with `role = 'admin'`.
+
+### Brevo email configuration
+
+The server sends transactional email through `https://api.brevo.com/v3/smtp/email` using the `api-key` header. Required server variables are `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME`, and `SUPERADMIN_EMAIL`. Never expose these values in browser code or commit `.env.local`.
 
 ## Core endpoints
 

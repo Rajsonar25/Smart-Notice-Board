@@ -754,29 +754,39 @@ export default function HomePage() {
   // ── Login screen ─────────────────────────────────────────────
   if (!profile) {
     return (
-      <div className="min-h-screen bg-white p-4 lg:p-8">
+      <div className="admin-login-page min-h-screen overflow-hidden px-4 py-4 sm:px-6 lg:px-10 lg:py-6">
         {renderToast()}
-        <div className="mx-auto grid min-h-[90vh] w-full max-w-7xl grid-cols-1 gap-6 lg:grid-cols-2">
-          <section className="flex items-center justify-center lg:w-full lg:h-full">
-            <div className="w-full max-w-xl h-full flex flex-col justify-center">
-              <div className="mb-8 text-center lg:text-left">
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gray-200 shadow-lg lg:mx-0">
-                  <BellIcon className="h-8 w-8 text-gray-700" />
-                </div>
-                <h1 className="text-3xl font-bold text-black">Smart Notice Board</h1>
-                <p className="mt-2 text-gray-500">Admin Portal v2.0</p>
-              </div>
+        <main className="mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-[80vw] flex-col justify-center">
+          <header className="admin-login-header mb-3 text-center sm:mb-5">
+            <img src="/college-logo-wide.png" alt="AISSMS Institute of Information Technology" className="mx-auto h-auto w-full max-w-lg object-contain" />
+            <div className="mt-3 flex items-center justify-center gap-3 text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
+              <span className="h-px w-8 bg-gray-300" />
+              Smart Notice Board
+              <span className="h-px w-8 bg-gray-300" />
+            </div>
+          </header>
 
-              <div className="rounded-2xl border border-gray-300 bg-white p-8 shadow-2xl">
-                <h2 className="mb-6 text-lg font-semibold text-black">Sign in to continue</h2>
-                <div className="space-y-4">
+          <section className="admin-login-panel">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">Staff access</p>
+                <h1 className="mt-1 font-serif text-3xl font-bold text-gray-950">Welcome back</h1>
+                <p className="mt-1 text-sm leading-relaxed text-gray-500">Sign in to publish notices and monitor campus boards.</p>
+              </div>
+              <img src="/college-logo-small.png" alt="AISSMS" className="h-24 w-24 object-contain" />
+            </div>
+
+            <div>
                   {error ? (
-                    <div className="rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 text-sm text-gray-700">
+                    <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
                       {error}
                     </div>
                   ) : null}
 
-                  <form onSubmit={handleEmailLogin} className="space-y-3">
+              <div className="grid gap-6 md:grid-cols-2">
+                <form onSubmit={handleEmailLogin} className="space-y-3">
+                  <div>
+                    <p className="mb-3 text-sm font-semibold text-gray-800">Sign in with email</p>
                     <div>
                       <label htmlFor="admin-email" className="mb-1 block text-sm font-medium text-gray-700">
                         Email address
@@ -788,11 +798,12 @@ export default function HomePage() {
                         onChange={(event) => setEmail(event.target.value)}
                         autoComplete="email"
                         required
-                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none transition focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        className="w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-black outline-none transition focus:border-teal-700 focus:bg-white focus:ring-2 focus:ring-teal-100"
                         placeholder="admin@example.com"
                       />
                     </div>
-                    <div>
+                  </div>
+                  <div>
                       <label htmlFor="admin-password" className="mb-1 block text-sm font-medium text-gray-700">
                         Password
                       </label>
@@ -803,28 +814,29 @@ export default function HomePage() {
                         onChange={(event) => setPassword(event.target.value)}
                         autoComplete="current-password"
                         required
-                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none transition focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        className="w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-black outline-none transition focus:border-teal-700 focus:bg-white focus:ring-2 focus:ring-teal-100"
                         placeholder="Enter your password"
                       />
                     </div>
                     <button
                       type="submit"
                       disabled={emailLoading}
-                      className="w-full rounded-lg bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="w-full rounded-lg bg-teal-800 px-4 py-3 text-sm font-semibold text-white transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {emailLoading ? "Signing in..." : "Sign in with email"}
                     </button>
-                  </form>
+                </form>
 
-                  <div className="border-t border-gray-200 pt-4">
-                    <p className="mb-3 text-sm font-semibold text-gray-800">Request admin access</p>
-                    <form onSubmit={handleAdminRequest} className="space-y-3">
+                <div className="border-l-0 border-gray-200 md:border-l md:pl-6">
+                  <p className="mb-1 text-sm font-semibold text-gray-800">Need admin access?</p>
+                  <p className="mb-3 text-xs leading-relaxed text-gray-500">Submit your details for superadmin approval.</p>
+                  <form onSubmit={handleAdminRequest} className="space-y-3">
                       <input
                         type="text"
                         value={requestName}
                         onChange={(event) => setRequestName(event.target.value)}
                         required
-                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        className="w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-black outline-none focus:border-teal-700 focus:bg-white focus:ring-2 focus:ring-teal-100"
                         placeholder="Your full name"
                       />
                       <input
@@ -832,7 +844,7 @@ export default function HomePage() {
                         value={requestEmail}
                         onChange={(event) => setRequestEmail(event.target.value)}
                         required
-                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        className="w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-black outline-none focus:border-teal-700 focus:bg-white focus:ring-2 focus:ring-teal-100"
                         placeholder="College email address"
                       />
                       <input
@@ -841,62 +853,46 @@ export default function HomePage() {
                         onChange={(event) => setRequestPassword(event.target.value)}
                         minLength={8}
                         required
-                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        className="w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-black outline-none focus:border-teal-700 focus:bg-white focus:ring-2 focus:ring-teal-100"
                         placeholder="Create password (8+ characters)"
                       />
                       <button
                         type="submit"
                         disabled={requestLoading}
-                        className="w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition hover:border-teal-700 hover:text-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {requestLoading ? "Sending request..." : "Send approval request"}
                       </button>
-                    </form>
-                  </div>
+                  </form>
+                </div>
+              </div>
 
-                  <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-gray-400">
+              <div className="mx-auto mt-5 max-w-xl">
+                <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-gray-400">
                     <span className="h-px flex-1 bg-gray-200" />
                     or
                     <span className="h-px flex-1 bg-gray-200" />
-                  </div>
+                </div>
 
-                  <button
+                <button
                     type="button"
                     onClick={handleGoogleLogin}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-gray-100"
+                    className="w-full mb-3 rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-800 transition hover:border-teal-700 hover:text-teal-800"
                   >
                     Continue with Google
-                  </button>
-                  <Link
+                </button>
+                <Link
                     href="/display"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-2.5 text-center text-sm font-semibold text-gray-700 transition hover:bg-gray-200"
+                    className="block w-full text-center text-sm font-semibold text-gray-500 underline decoration-gray-300 underline-offset-4 transition hover:text-teal-800"
                   >
                     Open Public Display Board
-                  </Link>
-                </div>
+                </Link>
               </div>
             </div>
           </section>
-
-          <section className="hidden lg:flex lg:items-center lg:justify-center lg:w-full lg:h-full">
-            <div className="w-full max-w-xl h-full flex flex-col justify-center rounded-2xl border border-gray-300 bg-white p-10 text-center shadow-2xl">
-              <h2 className="text-xl font-bold text-black">Public Display Board</h2>
-              <p className="mt-3 text-sm leading-relaxed text-gray-500">
-                Open the live notice display in a separate tab for classroom screens and hallway kiosks.
-              </p>
-              <Link
-                href="/display"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-6 inline-block rounded-lg border border-gray-300 bg-gray-100 px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-200"
-              >
-                Open Display Page
-              </Link>
-            </div>
-          </section>
-        </div>
+        </main>
       </div>
     );
   }
@@ -905,13 +901,13 @@ export default function HomePage() {
   const initials = (profile.displayName || profile.email || "?").charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen bg-white text-black">
+    <div className="admin-dashboard-page min-h-screen text-black">
       {/* Top Navbar */}
-      <nav className="sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm">
+      <nav className="admin-dashboard-nav sticky top-0 z-50 border-b border-gray-200 bg-white shadow-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-200 shadow-lg">
-              <BellIcon className="h-6 w-6 text-gray-700" />
+            <div className="flex h-10 w-16 items-center justify-center">
+              <img src="/college-logo-small.png" alt="AISSMS" className="max-h-10 w-full object-contain" />
             </div>
             <div className="leading-tight">
               <p className="text-lg font-bold text-black">Smart Notice Board</p>
@@ -948,9 +944,9 @@ export default function HomePage() {
 
       {renderToast()}
 
-      <main className="mx-auto max-w-7xl px-4 py-8">
+      <main className="admin-dashboard-main mx-auto max-w-7xl px-4 py-8">
         {/* Tab switcher */}
-        <div className="mb-8 flex w-fit gap-2 rounded-xl bg-white p-1 shadow-lg">
+        <div className="admin-dashboard-tabs mb-8 flex w-fit gap-2 rounded-xl bg-white p-1 shadow-lg">
           <button
             type="button"
             onClick={() => setActiveTab("notices")}

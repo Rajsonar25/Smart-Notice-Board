@@ -27,6 +27,10 @@ SUPABASE_SERVICE_ROLE_KEY=
 NEXT_PUBLIC_BACKEND_URL=http://localhost:3000
 IOT_DEVICE_KEY=smartnoticeboardkey
 IOT_FIRE_THRESHOLD=1
+SUPERADMIN_EMAIL=
+BREVO_API_KEY=
+BREVO_FROM_EMAIL=
+BREVO_FROM_NAME=Smart Notice Board
 ```
 
 3) Run the app
@@ -43,10 +47,12 @@ Open:
 ## Supabase setup
 
 1) Run SQL migrations in order from [admin-web/supabase/migrations](admin-web/supabase/migrations).
-2) Create your user in Supabase Auth (email/password).
+2) Create the initial superadmin user in Supabase Auth using email/password or Google.
 3) Update the email inside [admin-web/supabase/migrations/002_seed_admin_profile.sql](admin-web/supabase/migrations/002_seed_admin_profile.sql).
-4) Run the seed SQL to create the admin profile.
-5) Restart `admin-web`, then sign in.
+4) Run the seed SQL to create the superadmin profile.
+5) Run [admin-web/supabase/migrations/007_admin_approval_requests.sql](admin-web/supabase/migrations/007_admin_approval_requests.sql).
+6) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
+7) Restart `admin-web`, then sign in.
 
 ### Admin approval workflow
 

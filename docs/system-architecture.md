@@ -9,6 +9,9 @@ A web-controlled smart notice board that publishes notices and shows emergency a
 1) Admin web app (Next.js)
 - Admin UI for creating notices and emergency alerts.
 - Uses Supabase for authentication and data storage.
+- Supports email/password and Google sign-in.
+- Shows a superadmin-only approval queue for new admin access.
+- Displays success and failure toasts with server-provided details.
 - Calls internal API routes for all actions.
 
 2) Display web app (Next.js)
@@ -22,7 +25,10 @@ A web-controlled smart notice board that publishes notices and shows emergency a
 - Accepts IoT heartbeat and fire-event payloads.
 
 4) Database (Supabase)
-- Stores notices, alerts, boards, IoT status, fire logs, notifications.
+- Stores profiles, admin approval requests, notices, alerts, boards, IoT status, fire logs, and notifications.
+
+6) Brevo
+- Sends transactional approval emails to the configured superadmin.
 
 5) ESP32 firmware (Arduino)
 - Reads sensors (DHT11, MQ2, HC-SR04).
@@ -51,12 +57,21 @@ C) Sensor emergency flow
 4. Display switches to fire alert mode.
 5. ESP32 later posts safe heartbeats; backend clears alert.
 
+D) Admin approval flow
+1. A teacher submits an email/password request or signs in with Google.
+2. The backend creates or reuses the Auth user and stores a pending approval row.
+3. Brevo emails the configured superadmin.
+4. The superadmin reviews the request in the Admin Requests tab.
+5. Approval creates the user's admin profile.
+6. The user signs in again and can access the dashboard.
+
 ## Why these choices (short answers)
 
 - Next.js: One codebase for frontend and backend routes.
 - Supabase: Quick auth + Postgres + dashboard.
 - ESP32: Cheap Wi-Fi MCU with multiple sensor inputs.
 - Polling: Simple, reliable for classroom screens.
+- Brevo: Keeps approval email delivery on the server without exposing provider credentials.
 
 ## Viva checklist
 

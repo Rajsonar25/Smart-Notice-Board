@@ -11,6 +11,17 @@ This folder contains detailed, viva-ready documentation for each part of the pro
 - Backend data model: backend-database.md
 - ESP32 firmware: esp32-firmware.md
 
+## Current authentication workflow
+
+- Email/password and Google authentication are provided by Supabase Auth.
+- Dashboard access requires a matching `profiles` row with `role = 'admin'`.
+- New users can request access from the login page.
+- Email/password requests use `POST /api/admin-requests/signup`.
+- Non-admin Google users automatically create a pending request through `POST /api/admin-requests/google`.
+- Brevo sends the approval email to `SUPERADMIN_EMAIL`.
+- Only the configured superadmin email can see or use the **Admin Requests** tab.
+- Approval creates or updates the applicant's profile as `admin`.
+
 ## Sensors and equipment
 
 - Overview: sensors/overview.md

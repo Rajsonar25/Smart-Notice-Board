@@ -17,8 +17,21 @@ The admin dashboard is the control center for teachers and admins. It handles:
 
 1. User signs in with email/password or Google.
 2. Supabase returns a session token.
-3. UI calls /api/auth/me to verify role.
-4. Only users with role admin are allowed.
+3. UI calls `/api/auth/me` to verify the user's profile.
+4. Dashboard access requires `profiles.role = 'admin'`.
+5. A non-admin email/password user can submit **Request admin access**.
+6. A non-admin Google user automatically creates an approval request after OAuth returns.
+7. The server emails `SUPERADMIN_EMAIL` through Brevo.
+8. The superadmin approves or rejects the request in **Admin Requests**.
+9. Approval creates the user's `profiles` row with role `admin`.
+
+### Authentication and approval notes
+
+- The **Admin Requests** tab is visible only when the authenticated email matches the server-side `SUPERADMIN_EMAIL` value.
+- Approval requests are stored in `admin_approval_requests`.
+- Repeated pending requests are idempotent and do not create duplicate users.
+- Google approval requests use the Google account email and display name from Supabase user metadata.
+- Users remain signed out and blocked until approval.
 
 ## Main tabs
 
@@ -36,6 +49,23 @@ The admin dashboard is the control center for teachers and admins. It handles:
 - View IoT device status and board status.
 - View recent system notifications.
 
+### 3) Devices tab
+
+- Filter online and offline IoT devices.
+- View board registration and heartbeat status.
+
+### 4) Admin Requests tab
+
+- Visible only to the configured superadmin.
+- Lists pending, approved, and rejected requests.
+- Approve or reject a request without opening Supabase.
+
+## Visible feedback
+
+- Success and failure toasts appear on both the login page and dashboard.
+- Toasts show the API, Supabase, or Brevo error message returned by the server.
+- The login page also shows the pending-request message after Google approval submission.
+
 ## Polling intervals (important for viva)
 
 - Notices refresh every 5 seconds (when Notices tab active).
@@ -51,6 +81,10 @@ The admin dashboard is the control center for teachers and admins. It handles:
 - Clear all notices created by user: DELETE /api/notices
 - Trigger manual alert: POST /api/alerts/manual
 - Resolve alert: POST /api/alerts/:id/resolve
+- Submit email/password admin request: POST /api/admin-requests/signup
+- Submit Google admin request: POST /api/admin-requests/google
+- List approval requests (superadmin only): GET /api/admin-requests
+- Approve or reject request (superadmin only): POST /api/admin-requests/approve
 
 ## Viva short answers
 

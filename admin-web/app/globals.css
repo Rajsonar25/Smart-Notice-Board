@@ -17,8 +17,8 @@
   --board-border: rgba(148, 163, 184, 0.24);
   --board-text: #e6edf7;
   --board-muted: #adc0d8;
-  --board-accent: #22c7df;
-  --board-accent-soft: rgba(34, 199, 223, 0.16);
+  --board-accent: #69ad91;
+  --board-accent-soft: rgba(105, 173, 145, 0.18);
 }
 
 /* Custom scrollbar for notice section */
@@ -106,6 +106,308 @@ body {
   color: #000;
 }
 
+.admin-login-page {
+  background:
+    linear-gradient(rgba(22, 35, 41, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 35, 41, 0.018) 1px, transparent 1px),
+    #eef6f1;
+  background-size: 34px 34px;
+}
+
+.admin-login-header img {
+  filter: drop-shadow(0 5px 10px rgba(22, 35, 41, 0.08));
+}
+
+.admin-login-panel {
+  border: 1px solid #d8d2c5;
+  border-top: 4px solid #4f9d87;
+  background: rgba(251, 254, 252, 0.96);
+  box-shadow: 0 18px 45px rgba(22, 35, 41, 0.1);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.admin-dashboard-page {
+  background:
+    linear-gradient(rgba(22, 35, 41, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 35, 41, 0.018) 1px, transparent 1px),
+    #eef6f1;
+  background-size: 34px 34px;
+}
+
+.admin-dashboard-nav {
+  background: rgba(251, 254, 252, 0.96) !important;
+  border-color: #c8ded3 !important;
+}
+
+.admin-dashboard-main {
+  color: #162329;
+}
+
+.admin-dashboard-tabs {
+  border: 1px solid #c8ded3;
+  background: rgba(251, 254, 252, 0.96) !important;
+  box-shadow: 0 10px 24px rgba(22, 35, 41, 0.07) !important;
+}
+
+.admin-dashboard-tabs button {
+  border-radius: 0.45rem;
+}
+
+.admin-dashboard-tabs button[class*="bg-gray-200"] {
+  background: #e0f0e9 !important;
+  color: #2f735b !important;
+}
+
+.bg-teal-800 { background-color: #3f866d !important; }
+.hover\:bg-teal-900:hover { background-color: #34725d !important; }
+.text-teal-700,
+.text-teal-800 { color: #3f866d !important; }
+.border-teal-700 { border-color: #3f866d !important; }
+
+.admin-dashboard-main section,
+.admin-dashboard-main form > div,
+.admin-dashboard-main .bg-white {
+  border-color: #d8d2c5 !important;
+}
+
+.admin-dashboard-main .rounded-3xl,
+.admin-dashboard-main .rounded-2xl,
+.admin-dashboard-main .rounded-xl {
+  border-radius: 0.55rem;
+}
+
+.display-board {
+  --display-ink: #162329;
+  --display-muted: #667277;
+  --display-paper: #eef6f1;
+  --display-panel: #fbfefc;
+  --display-line: #c8ded3;
+  --display-teal: #4f9d87;
+  background:
+    linear-gradient(rgba(22, 35, 41, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 35, 41, 0.018) 1px, transparent 1px),
+    var(--display-paper);
+  background-size: 34px 34px;
+  color: var(--display-ink);
+  font-family: "Sora", sans-serif;
+}
+
+.display-board .text-board-text { color: var(--display-ink) !important; }
+.display-board .text-board-muted { color: var(--display-muted) !important; }
+
+.display-masthead {
+  background: #f5f2ea;
+  border-bottom: 3px solid var(--display-teal);
+  color: #f5f2ea;
+}
+
+.display-logo-wrap { overflow: hidden; }
+.display-logo { mix-blend-mode: multiply; }
+
+.display-kicker,
+.display-subtitle,
+.display-highlight-label,
+.display-status,
+.display-admin-link {
+  font-family: "JetBrains Mono", monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.display-kicker {
+  color: var(--display-teal);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.display-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.65rem, 3vw, 2.8rem);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.display-subtitle {
+  color: var(--display-muted);
+  font-size: 0.68rem;
+  margin-top: 0.55rem;
+}
+
+.display-board-identity {
+  justify-self: start;
+}
+
+.display-board-name {
+  color: #147a5a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1rem, 2vw, 1.45rem);
+  font-weight: 700;
+}
+
+.display-lockup-title {
+  color: #147a5a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(0.9rem, 1.6vw, 1.2rem);
+  font-weight: 700;
+  line-height: 1;
+  margin-top: 0.25rem;
+}
+
+.display-status {
+  border-left: 3px solid currentColor;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding-left: 0.55rem;
+}
+
+.display-status-live { color: #147a5a; }
+.display-status-offline { color: #a14c3c; }
+.display-clock { color: #147a5a; font-weight: 700; }
+
+.display-admin-link {
+  border-bottom: 1px solid #147a5a;
+  color: #147a5a;
+  font-size: 0.62rem;
+}
+
+.display-toolbar {
+  background: rgba(238, 246, 241, 0.92);
+  border-bottom: 1px solid var(--display-line);
+}
+
+.display-highlight {
+  border-left: 4px solid var(--display-teal);
+  color: var(--display-ink);
+  padding: 0.35rem 0.8rem;
+}
+
+.display-highlight-label { color: var(--display-teal); font-size: 0.62rem; font-weight: 700; }
+.display-highlight-source { color: var(--display-muted) !important; }
+.display-context,
+.display-weather,
+.display-empty,
+.display-notice-meta,
+.display-footer { color: var(--display-muted) !important; }
+
+.display-weather {
+  border-left: 1px solid var(--display-line);
+  padding-left: 1rem;
+}
+
+.display-weather b {
+  color: var(--display-teal);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.65rem;
+  margin-right: 0.2rem;
+}
+
+.display-content { background: rgba(238, 246, 241, 0.7); }
+
+.display-notice {
+  background: var(--display-panel);
+  border-color: var(--display-line);
+  border-left: 5px solid var(--display-teal);
+  box-shadow: 0 4px 14px rgba(22, 35, 41, 0.05);
+  color: var(--display-ink);
+}
+
+.display-notice-urgent {
+  border-left-color: #b46b20;
+  background: #fffaf0;
+}
+
+.display-notice-index {
+  color: var(--display-teal);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding-top: 0.45rem;
+}
+
+.display-notice-heading {
+  color: var(--display-ink) !important;
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: 0;
+}
+
+.display-notice p { color: var(--display-muted) !important; }
+.display-notice-image { background: #efede6; }
+
+.display-deadline {
+  border: 1px solid #c99243;
+  color: #8b5719;
+  font-family: "JetBrains Mono", monospace;
+}
+
+.display-footer {
+  background: var(--display-panel);
+  border-top: 1px solid var(--display-line);
+}
+
+.display-year-switcher {
+  color: var(--display-muted);
+}
+
+.display-year-label {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.display-year-button {
+  align-items: center;
+  border: 1px solid var(--display-line);
+  color: var(--display-muted);
+  display: inline-flex;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 1.65rem;
+  min-width: 1.9rem;
+  padding: 0 0.45rem;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.display-year-button:hover,
+.display-year-button-active {
+  background: var(--display-teal);
+  border-color: var(--display-teal);
+  color: #fff;
+}
+
+@media (max-width: 700px) {
+  .display-masthead-grid {
+    grid-template-columns: 1fr auto;
+  }
+
+  .display-brand-lockup {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .display-board-identity {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .display-masthead-actions {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .display-highlight-source { display: none; }
+  .display-notice { padding: 1.15rem; }
+}
+
+@media (max-width: 640px) {
+  .admin-login-page main {
+    max-width: 100%;
+  }
+}
+
 @keyframes firePulse {
   0%,
   100% {
@@ -184,36 +486,36 @@ body {
 
 /* Palette remap for existing admin UI utility classes */
 .bg-indigo-600 {
-  background-color: #222831 !important;
+  background-color: #3f866d !important;
 }
 
 .hover\:bg-indigo-500:hover {
-  background-color: #393e46 !important;
+  background-color: #34725d !important;
 }
 
 .text-indigo-700,
 .text-indigo-600 {
-  color: #222831 !important;
+  color: #3f866d !important;
 }
 
 .bg-indigo-100 {
-  background-color: #d4f4f6 !important;
+  background-color: #e0f0e9 !important;
 }
 
 .border-indigo-300\/40 {
-  border-color: rgba(0, 173, 181, 0.45) !important;
+  border-color: rgba(79, 157, 135, 0.45) !important;
 }
 
 .bg-indigo-500\/20 {
-  background-color: rgba(0, 173, 181, 0.22) !important;
+  background-color: rgba(79, 157, 135, 0.22) !important;
 }
 
 .hover\:bg-indigo-500\/30:hover {
-  background-color: rgba(0, 173, 181, 0.32) !important;
+  background-color: rgba(79, 157, 135, 0.32) !important;
 }
 
 .text-indigo-100 {
-  color: #e8feff !important;
+  color: #e8f6ef !important;
 }
 
 .bg-slate-100 {

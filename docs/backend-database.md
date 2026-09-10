@@ -9,6 +9,20 @@ This project uses Supabase (Postgres). The schema is defined by SQL migrations u
 - role (admin, teacher)
 - display_name
 
+Dashboard login requires `role = admin`. The `teacher` role remains supported by role-protected API operations where allowed.
+
+### admin_approval_requests
+- id
+- user_id (unique reference to auth.users)
+- email
+- display_name
+- status (pending, approved, rejected)
+- reviewed_by
+- reviewed_at
+- created_at
+
+This table is created by migration `007_admin_approval_requests.sql`. It is managed server-side with the Supabase service role. The service role has explicit grants and a matching RLS policy.
+
 ### notices
 - id
 - title
@@ -75,3 +89,4 @@ This project uses Supabase (Postgres). The schema is defined by SQL migrations u
 
 - Why store raw_payload? For debugging and future analytics.
 - Why target_board_ids and target_years? One notice system serves multiple classrooms.
+- Why store approval requests? Teachers can request access without opening Supabase, while the superadmin retains approval control.
