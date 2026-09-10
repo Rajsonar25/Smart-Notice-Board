@@ -48,6 +48,29 @@ Open:
 4) Run the seed SQL to create the admin profile.
 5) Restart `admin-web`, then sign in.
 
+### Admin approval workflow
+
+Teachers can request admin access from the login page without opening Supabase. The request is emailed to the configured superadmin, who approves or rejects it from the **Admin Requests** tab. Approval automatically creates the applicant's `profiles` row with role `admin`.
+
+Setup:
+
+1. Run `admin-web/supabase/migrations/007_admin_approval_requests.sql` in Supabase SQL Editor.
+2. Create a Brevo account and a transactional API key at [brevo.com](https://www.brevo.com).
+3. Add these server-only values to `admin-web/.env.local`:
+
+```env
+SUPERADMIN_EMAIL=superadmin@example.com
+BREVO_API_KEY=xkeysib-your_key
+BREVO_FROM_EMAIL=your-verified-sender@gmail.com
+BREVO_FROM_NAME=Smart Notice Board
+```
+
+The `BREVO_FROM_EMAIL` address must be verified in Brevo under **Senders & IP**. A personal Gmail address can be verified without owning a college domain.
+4. Ensure the superadmin email already has a profile with role `admin` so the superadmin can log in.
+5. Restart `admin-web` after changing environment variables.
+
+The applicant's Auth account is created automatically when the request is submitted. Until approval, the account cannot enter the admin dashboard. After approval, the applicant signs in using the email and password they submitted.
+
 ## Hardware (ESP32 firmware)
 
 Use Arduino IDE with [arduino-esp32/SmartNoticeBoardESP32.ino](arduino-esp32/SmartNoticeBoardESP32.ino).

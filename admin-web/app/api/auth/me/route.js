@@ -28,6 +28,7 @@ export async function GET(request) {
       email: auth.user.email,
       role: data.role,
       displayName: data.display_name,
+      isSuperadmin: Boolean(process.env.SUPERADMIN_EMAIL && auth.user.email?.toLowerCase() === process.env.SUPERADMIN_EMAIL.toLowerCase()),
     },
   });
 }

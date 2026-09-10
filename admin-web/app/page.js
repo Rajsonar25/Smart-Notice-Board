@@ -120,6 +120,13 @@ function XIcon({ className }) {
 export default function HomePage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [error, setError] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [requestName, setRequestName] = useState("");
+  const [requestEmail, setRequestEmail] = useState("");
+  const [requestPassword, setRequestPassword] = useState("");
+  const [requestLoading, setRequestLoading] = useState(false);
   const [profile, setProfile] = useState(null);
   const [accessToken, setAccessToken] = useState("");
   const [notices, setNotices] = useState([]);
@@ -131,6 +138,8 @@ export default function HomePage() {
   const [alertMessage, setAlertMessage] = useState("");
   const [alertLoading, setAlertLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("notices");
+  const [adminRequests, setAdminRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState("");
   const [imageUploadName, setImageUploadName] = useState("");
@@ -321,6 +330,19 @@ export default function HomePage() {
     [callApi]
   );
 
+  const loadAdminRequests = useCallback(
+    async (token) => {
+      setRequestsLoading(true);
+      try {
+        const payload = await callApi("/api/admin-requests", "GET", undefined, token);
+        setAdminRequests(payload.requests || []);
+      } finally {
+        setRequestsLoading(false);
+      }
+    },
+    [callApi]
+  );
+
   function resetForm() {
     setForm({
       title: "",
@@ -351,6 +373,9 @@ export default function HomePage() {
       await loadIotStatus(token);
       await loadBoards(token);
       await loadNotifications(token);
+      if (body.user.isSuperadmin) {
+        await loadAdminRequests(token);
+      }
     } catch (authError) {
       const message = authError?.message || "Login failed";
       if (message.toLowerCase() === NON_ADMIN_MESSAGE) {
@@ -520,6 +545,72 @@ export default function HomePage() {
     }
   }
 
+  async function handleEmailLogin(event) {
+    event.preventDefault();
+    setError("");
+    setEmailLoading(true);
+
+    try {
+      if (!isSupabaseConfigured) {
+        throw new Error("Supabase env is missing. Create admin-web/.env.local from .env.example and restart.");
+      }
+
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (authError) {
+        throw authError;
+      }
+
+      await hydrateFromSession(data.session);
+    } catch (authError) {
+      setError(authError?.message || "Email sign-in failed");
+    } finally {
+      setEmailLoading(false);
+    }
+  }
+
+  async function handleAdminRequest(event) {
+    event.preventDefault();
+    setError("");
+    setRequestLoading(true);
+
+    try {
+      const response = await fetch("/api/admin-requests/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: requestName,
+          email: requestEmail,
+          password: requestPassword,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Unable to submit admin request");
+      setRequestName("");
+      setRequestEmail("");
+      setRequestPassword("");
+      showSuccess("Request sent. The superadmin will review it.");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to submit admin request");
+    } finally {
+      setRequestLoading(false);
+    }
+  }
+
+  async function handleAdminRequestDecision(requestId, decision) {
+    setError("");
+    try {
+      await callApi("/api/admin-requests/approve", "POST", { requestId, decision }, accessToken);
+      await loadAdminRequests(accessToken);
+      showSuccess(decision === "approve" ? "Admin approved." : "Request rejected.");
+    } catch (decisionError) {
+      setError(decisionError.message || "Unable to update request");
+    }
+  }
+
   async function handleSubmitNotice(event) {
     event.preventDefault();
     setError("");
@@ -647,6 +738,90 @@ export default function HomePage() {
                       {error}
                     </div>
                   ) : null}
+
+                  <form onSubmit={handleEmailLogin} className="space-y-3">
+                    <div>
+                      <label htmlFor="admin-email" className="mb-1 block text-sm font-medium text-gray-700">
+                        Email address
+                      </label>
+                      <input
+                        id="admin-email"
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        autoComplete="email"
+                        required
+                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none transition focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        placeholder="admin@example.com"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="admin-password" className="mb-1 block text-sm font-medium text-gray-700">
+                        Password
+                      </label>
+                      <input
+                        id="admin-password"
+                        type="password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        autoComplete="current-password"
+                        required
+                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none transition focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        placeholder="Enter your password"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={emailLoading}
+                      className="w-full rounded-lg bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {emailLoading ? "Signing in..." : "Sign in with email"}
+                    </button>
+                  </form>
+
+                  <div className="border-t border-gray-200 pt-4">
+                    <p className="mb-3 text-sm font-semibold text-gray-800">Request admin access</p>
+                    <form onSubmit={handleAdminRequest} className="space-y-3">
+                      <input
+                        type="text"
+                        value={requestName}
+                        onChange={(event) => setRequestName(event.target.value)}
+                        required
+                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        placeholder="Your full name"
+                      />
+                      <input
+                        type="email"
+                        value={requestEmail}
+                        onChange={(event) => setRequestEmail(event.target.value)}
+                        required
+                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        placeholder="College email address"
+                      />
+                      <input
+                        type="password"
+                        value={requestPassword}
+                        onChange={(event) => setRequestPassword(event.target.value)}
+                        minLength={8}
+                        required
+                        className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-black outline-none focus:border-gray-600 focus:ring-2 focus:ring-gray-200"
+                        placeholder="Create password (8+ characters)"
+                      />
+                      <button
+                        type="submit"
+                        disabled={requestLoading}
+                        className="w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {requestLoading ? "Sending request..." : "Send approval request"}
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-gray-400">
+                    <span className="h-px flex-1 bg-gray-200" />
+                    or
+                    <span className="h-px flex-1 bg-gray-200" />
+                  </div>
 
                   <button
                     type="button"
@@ -800,6 +975,25 @@ export default function HomePage() {
             <MonitorIcon className="h-5 w-5" />
             Devices
           </button>
+          {profile.isSuperadmin ? (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("admin-requests");
+                loadAdminRequests(accessToken);
+              }}
+              className={`rounded-lg px-6 py-3 text-base font-semibold transition-all ${
+                activeTab === "admin-requests" ? "bg-gray-200 text-black shadow-md" : "text-gray-500 hover:bg-gray-100 hover:text-black"
+              }`}
+            >
+              Admin Requests
+              {adminRequests.filter((item) => item.status === "pending").length ? (
+                <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-xs text-rose-700">
+                  {adminRequests.filter((item) => item.status === "pending").length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
         </div>
 
         {/* Global error banner */}
@@ -810,6 +1004,39 @@ export default function HomePage() {
               Dismiss
             </button>
           </div>
+        ) : null}
+
+        {activeTab === "admin-requests" && profile.isSuperadmin ? (
+          <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Admin approval requests</h2>
+                <p className="mt-1 text-sm text-gray-500">Approve teachers to add them automatically to the admin list.</p>
+              </div>
+              <button type="button" onClick={() => loadAdminRequests(accessToken)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                {requestsLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+            {!adminRequests.length ? <p className="py-8 text-center text-sm text-gray-500">No requests yet.</p> : (
+              <div className="space-y-3">
+                {adminRequests.map((item) => (
+                  <div key={item.id} className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="font-semibold text-gray-900">{item.display_name || "Unnamed applicant"}</p>
+                      <p className="text-sm text-gray-600">{item.email}</p>
+                      <p className="text-xs capitalize text-gray-400">{item.status} · {formatDate(item.created_at)}</p>
+                    </div>
+                    {item.status === "pending" ? (
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => handleAdminRequestDecision(item.id, "approve")} className="rounded-lg bg-black px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800">Approve</button>
+                        <button type="button" onClick={() => handleAdminRequestDecision(item.id, "reject")} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Reject</button>
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         ) : null}
 
         {/* NOTICES TAB */}
