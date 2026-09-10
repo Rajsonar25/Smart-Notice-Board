@@ -119,6 +119,7 @@ function XIcon({ className }) {
 // ── main component ───────────────────────────────────────────────
 export default function HomePage() {
   const [successMsg, setSuccessMsg] = useState("");
+  const [errorToast, setErrorToast] = useState("");
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -176,7 +177,7 @@ export default function HomePage() {
       await loadNotices(accessToken);
       showSuccess("All notices deleted.");
     } catch (deleteError) {
-      setError(deleteError.message || "Unable to delete all notices");
+      showError(deleteError.message || "Unable to delete all notices");
     }
   }
   const [saving, setSaving] = useState(false);
@@ -236,8 +237,34 @@ export default function HomePage() {
   }, [notificationTypes]);
 
   function showSuccess(msg) {
+    setErrorToast("");
     setSuccessMsg(msg);
     setTimeout(() => setSuccessMsg(""), 3500);
+  }
+
+  function showError(msg) {
+    const message = msg || "Something went wrong";
+    setError(message);
+    setErrorToast(message);
+    setSuccessMsg("");
+    setTimeout(() => setErrorToast(""), 6000);
+  }
+
+  function renderToast() {
+    if (!successMsg && !errorToast) {
+      return null;
+    }
+
+    const isError = Boolean(errorToast);
+    const message = errorToast || successMsg;
+    return (
+      <div className={`fixed bottom-6 right-6 z-[60] flex max-w-md items-start gap-3 rounded-xl px-5 py-3 text-sm font-medium text-white shadow-xl ${isError ? "bg-rose-600" : "bg-emerald-600"}`}>
+        <span className="flex-1 break-words">{message}</span>
+        <button type="button" onClick={() => (isError ? setErrorToast("") : setSuccessMsg(""))} className="flex-shrink-0 text-white/80 hover:text-white" aria-label="Dismiss notification">
+          <XIcon className="h-4 w-4" />
+        </button>
+      </div>
+    );
   }
 
   const callApi = useCallback(
@@ -379,10 +406,19 @@ export default function HomePage() {
     } catch (authError) {
       const message = authError?.message || "Login failed";
       if (message.toLowerCase() === NON_ADMIN_MESSAGE) {
+        try {
+          const approval = await callApi("/api/admin-requests/google", "POST", undefined, token);
+          showSuccess(
+            approval.alreadyRequested
+              ? "Your admin approval request is already waiting for the superadmin."
+              : "Your admin approval request was sent to the superadmin."
+          );
+        } catch (requestError) {
+          showError(requestError?.message || NON_ADMIN_MESSAGE);
+        }
         await supabase.auth.signOut();
         setProfile(null);
         setAccessToken("");
-        setError(NON_ADMIN_MESSAGE);
         return;
       }
       throw authError;
@@ -401,7 +437,7 @@ export default function HomePage() {
         if (mounted && data?.session) {
           hydrateFromSession(data.session).catch(() => {
             if (mounted) {
-              setError("Unable to restore session. Please login again.");
+              showError("Unable to restore session. Please login again.");
             }
           });
         }
@@ -413,7 +449,7 @@ export default function HomePage() {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
         hydrateFromSession(session).catch(() => {
-          setError("Unable to verify admin access. Please login again.");
+          showError("Unable to verify admin access. Please login again.");
         });
       }
     });
@@ -500,13 +536,13 @@ export default function HomePage() {
     }
 
     if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image file.");
+      showError("Please select a valid image file.");
       return;
     }
 
     // Keep payload size reasonable for DB text storage.
     if (file.size > 3 * 1024 * 1024) {
-      setError("Image is too large. Please choose an image under 3MB.");
+      showError("Image is too large. Please choose an image under 3MB.");
       return;
     }
 
@@ -519,7 +555,7 @@ export default function HomePage() {
       setImageUploadName(file.name);
     };
     reader.onerror = () => {
-      setError("Unable to read the selected file.");
+      showError("Unable to read the selected file.");
     };
     reader.readAsDataURL(file);
   }
@@ -541,7 +577,7 @@ export default function HomePage() {
         throw oauthError;
       }
     } catch (authError) {
-      setError(authError?.message || "Google sign-in failed");
+      showError(authError?.message || "Google sign-in failed");
     }
   }
 
@@ -566,7 +602,7 @@ export default function HomePage() {
 
       await hydrateFromSession(data.session);
     } catch (authError) {
-      setError(authError?.message || "Email sign-in failed");
+      showError(authError?.message || "Email sign-in failed");
     } finally {
       setEmailLoading(false);
     }
@@ -594,7 +630,7 @@ export default function HomePage() {
       setRequestPassword("");
       showSuccess("Request sent. The superadmin will review it.");
     } catch (requestError) {
-      setError(requestError.message || "Unable to submit admin request");
+      showError(requestError.message || "Unable to submit admin request");
     } finally {
       setRequestLoading(false);
     }
@@ -607,7 +643,7 @@ export default function HomePage() {
       await loadAdminRequests(accessToken);
       showSuccess(decision === "approve" ? "Admin approved." : "Request rejected.");
     } catch (decisionError) {
-      setError(decisionError.message || "Unable to update request");
+      showError(decisionError.message || "Unable to update request");
     }
   }
 
@@ -638,7 +674,7 @@ export default function HomePage() {
       await loadNotices(accessToken);
       resetForm();
     } catch (submitError) {
-      setError(submitError.message || "Unable to save notice");
+      showError(submitError.message || "Unable to save notice");
     } finally {
       setSaving(false);
     }
@@ -669,7 +705,7 @@ export default function HomePage() {
       await loadNotices(accessToken);
       showSuccess("Notice deleted.");
     } catch (deleteError) {
-      setError(deleteError.message || "Unable to delete notice");
+      showError(deleteError.message || "Unable to delete notice");
     }
   }
 
@@ -685,7 +721,7 @@ export default function HomePage() {
       await loadActiveAlert(accessToken);
       showSuccess("Emergency alert triggered on all displays.");
     } catch (err) {
-      setError(err.message || "Failed to trigger emergency alert");
+      showError(err.message || "Failed to trigger emergency alert");
     } finally {
       setAlertLoading(false);
     }
@@ -699,7 +735,7 @@ export default function HomePage() {
       await loadActiveAlert(accessToken);
       showSuccess("Alert resolved. Displays returned to normal.");
     } catch (err) {
-      setError(err.message || "Failed to resolve alert");
+      showError(err.message || "Failed to resolve alert");
     } finally {
       setAlertLoading(false);
     }
@@ -719,6 +755,7 @@ export default function HomePage() {
   if (!profile) {
     return (
       <div className="min-h-screen bg-white p-4 lg:p-8">
+        {renderToast()}
         <div className="mx-auto grid min-h-[90vh] w-full max-w-7xl grid-cols-1 gap-6 lg:grid-cols-2">
           <section className="flex items-center justify-center lg:w-full lg:h-full">
             <div className="w-full max-w-xl h-full flex flex-col justify-center">
@@ -909,16 +946,7 @@ export default function HomePage() {
         </div>
       </nav>
 
-      {/* Toast notification */}
-      {successMsg ? (
-        <div className="fixed bottom-6 right-6 z-50 flex animate-slide-up items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-medium text-white shadow-xl">
-          <CheckIcon className="h-4 w-4" />
-          {successMsg}
-          <button onClick={() => setSuccessMsg("")} className="ml-2 hover:text-emerald-200">
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
+      {renderToast()}
 
       <main className="mx-auto max-w-7xl px-4 py-8">
         {/* Tab switcher */}
