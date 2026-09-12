@@ -475,7 +475,7 @@ export default function DisplayHomePage() {
                                 <img
                                   src={notice.image_url}
                                   alt={notice.title}
-                                  className="display-notice-image mt-3 max-h-96 w-full object-contain transition hover:opacity-90"
+                                  className="display-notice-image mt-3 w-full transition hover:opacity-90"
                                 />
                               </a>
                             ) : null}

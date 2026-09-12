@@ -331,7 +331,15 @@ body {
 }
 
 .display-notice p { color: var(--display-muted) !important; }
-.display-notice-image { background: #efede6; }
+.display-notice-image {
+  display: block;
+  width: calc(100% - 156px);
+  max-width: none;
+  height: auto;
+  margin-left: 156px;
+  margin-right: 0;
+  background: #efede6;
+}
 
 .display-deadline {
   border: 1px solid #c99243;
