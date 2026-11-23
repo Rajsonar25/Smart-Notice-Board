@@ -36,6 +36,38 @@ export async function fetchDisplayState(boardId) {
   return parseJson(response);
 }
 
+export async function registerBoard(boardId, selectedYear) {
+  const response = await fetch(`${baseUrl()}/api/boards/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      boardId,
+      name: `Mobile display ${boardId}`,
+      status: "online",
+      metadata: { platform: "mobile", selectedYear },
+    }),
+  });
+  return parseJson(response);
+}
+
+export async function sendBoardHeartbeat(boardId, selectedYear) {
+  const response = await fetch(`${baseUrl()}/api/boards/heartbeat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      boardId,
+      status: "online",
+      metadata: { platform: "mobile", selectedYear },
+    }),
+  });
+  return parseJson(response);
+}
+
+export async function fetchSensorSnapshot() {
+  const response = await fetch(`${baseUrl()}/api/iot/status-proxy`);
+  return parseJson(response);
+}
+
 export async function fetchNotices(boardId) {
   const url = boardId ? `${baseUrl()}/api/notices/public?boardId=${encodeURIComponent(boardId)}` : `${baseUrl()}/api/notices/public`;
   const response = await fetch(url);

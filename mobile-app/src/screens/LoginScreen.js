@@ -1,87 +1,76 @@
-import { useState } from "react";
-import * as Linking from "expo-linking";
-import * as WebBrowser from "expo-web-browser";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { GoogleSignin, statusCodes } from "@react-native-google-signin/google-signin";
 import { APP_CONFIG } from "../config";
 import { supabase } from "../supabaseClient";
 
-WebBrowser.maybeCompleteAuthSession();
+GoogleSignin.configure({
+  webClientId: APP_CONFIG.googleWebClientId,
+  offlineAccess: false,
+});
 
-function getAuthCodeFromUrl(url) {
-  const match = String(url || "").match(/[?#&]code=([^&]+)/);
-  return match ? decodeURIComponent(match[1]) : "";
-}
-
-function getTokensFromUrl(url) {
-  const params = new URLSearchParams(String(url || "").split("#")[1] || String(url || "").split("?")[1] || "");
-  return {
-    accessToken: params.get("access_token"),
-    refreshToken: params.get("refresh_token"),
-  };
-}
-
-export default function LoginScreen({ navigation, onLogin }) {
-  const redirectTo = APP_CONFIG.oauthRedirectUrl || Linking.createURL("auth/callback");
+export default function LoginScreen({ navigation, route, onLogin }) {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+  const hasAutoStarted = useRef(false);
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
     setError("");
 
     try {
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+      if (!APP_CONFIG.googleWebClientId || APP_CONFIG.googleWebClientId.startsWith("YOUR_")) {
+        throw new Error("Native Google sign-in is not configured. Add the Google web client ID to app.json.");
+      }
+
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+
+      let response = null;
+      const canUseSilentSignIn = typeof GoogleSignin.hasPreviousSignIn === "function";
+      const hasPreviousSignIn = canUseSilentSignIn ? await GoogleSignin.hasPreviousSignIn() : false;
+      if (hasPreviousSignIn) {
+        try {
+          response = await GoogleSignin.signInSilently();
+        } catch {
+          response = await GoogleSignin.signIn();
+        }
+      } else {
+        response = await GoogleSignin.signIn();
+      }
+
+      const idToken = response.data?.idToken || response.idToken;
+      if (!idToken) {
+        throw new Error("Google did not return an ID token.");
+      }
+
+      const { data: sessionData, error: sessionError } = await supabase.auth.signInWithIdToken({
         provider: "google",
-        options: {
-          redirectTo,
-          skipBrowserRedirect: true,
-        },
+        token: idToken,
       });
-
-      if (oauthError) {
-        throw oauthError;
+      if (sessionError || !sessionData?.session) {
+        throw sessionError || new Error("Unable to finish Google sign-in");
       }
-
-      if (!data?.url) {
-        throw new Error("Unable to start Google sign-in");
-      }
-
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-      if (result.type !== "success") {
-        return;
-      }
-
-      const code = getAuthCodeFromUrl(result.url);
-      if (code) {
-        const { data: sessionData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-        if (exchangeError || !sessionData?.session) {
-          throw exchangeError || new Error("Unable to finish Google sign-in");
-        }
-        await onLogin({ session: sessionData.session });
-        return;
-      }
-
-      const { accessToken, refreshToken } = getTokensFromUrl(result.url);
-      if (accessToken && refreshToken) {
-        const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-        if (sessionError || !sessionData?.session) {
-          throw sessionError || new Error("Unable to finish Google sign-in");
-        }
-        await onLogin({ session: sessionData.session });
-        return;
-      }
-
-      throw new Error(`Google sign-in returned an unexpected URL: ${result.url}`);
+      await onLogin({ session: sessionData.session });
     } catch (err) {
-      await supabase.auth.signOut();
-      setError(err.message || "Google sign-in failed");
+      if (err.code === statusCodes.SIGN_IN_CANCELLED) return;
+      if (err.code === statusCodes.IN_PROGRESS) {
+        setError("Google sign-in is already in progress.");
+      } else {
+        await supabase.auth.signOut();
+        setError(err.message || "Google sign-in failed");
+      }
     } finally {
       setGoogleLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!route?.params?.autoStart || hasAutoStarted.current) {
+      return;
+    }
+    hasAutoStarted.current = true;
+    handleGoogleLogin();
+  }, [route?.params?.autoStart]);
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">

@@ -6,5 +6,5 @@ export const APP_CONFIG = {
   backendUrl: extra.backendUrl || "",
   supabaseUrl: extra.supabaseUrl || "",
   supabaseAnonKey: extra.supabaseAnonKey || "",
-  oauthRedirectUrl: extra.oauthRedirectUrl || "",
+  googleWebClientId: extra.googleWebClientId || "",
 };

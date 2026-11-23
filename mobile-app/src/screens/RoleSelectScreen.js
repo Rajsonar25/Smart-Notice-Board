@@ -16,8 +16,8 @@ export default function RoleSelectScreen({ navigation }) {
         <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate("StudentAuth")}>
           <Text style={styles.primaryButtonText}>Student</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate("Login")}>
-          <Text style={styles.secondaryButtonText}>Teacher / Admin</Text>
+        <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate("Login", { autoStart: true })}>
+          <Text style={styles.secondaryButtonText}>Admin</Text>
         </TouchableOpacity>
       </View>
     </View>
