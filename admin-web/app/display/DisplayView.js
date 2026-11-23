@@ -431,7 +431,7 @@ export default function DisplayHomePage() {
               {isDisplayMenuOpen && (
                 <div className="display-menu-dropdown" role="menu">
                   <div className="display-menu-section">
-                    <p className="display-menu-heading">Available displays</p>
+                    <p className="display-menu-heading">All displays</p>
                     {availableBoards.length ? (
                       availableBoards.map((board) => (
                         <Link
@@ -442,11 +442,14 @@ export default function DisplayHomePage() {
                           onClick={() => setIsDisplayMenuOpen(false)}
                         >
                           <span>{board.name || `Board ${board.board_id}`}</span>
-                          <span className="display-menu-live-dot" aria-label="Online" />
+                          <span
+                            className={`display-menu-live-dot ${board.status === "online" ? "" : "display-menu-live-dot-offline"}`}
+                            aria-label={board.status === "online" ? "Online" : "Offline"}
+                          />
                         </Link>
                       ))
                     ) : (
-                      <p className="display-menu-empty">No displays online</p>
+                      <p className="display-menu-empty">No displays registered</p>
                     )}
                   </div>
                   <div className="display-menu-divider" />

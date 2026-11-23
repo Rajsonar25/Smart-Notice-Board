@@ -469,6 +469,11 @@ body {
   width: 0.45rem;
 }
 
+.display-menu-live-dot-offline {
+  background: #9ca3af;
+  box-shadow: 0 0 0 3px #e5e7eb;
+}
+
 .display-menu-empty {
   color: var(--display-muted);
   font-size: 0.75rem;
