@@ -74,6 +74,9 @@ export default function DisplayHomePage() {
   });
   const [highlightIndex, setHighlightIndex] = useState(0);
   const [isAutoScrollPaused, setIsAutoScrollPaused] = useState(false);
+  const [availableBoards, setAvailableBoards] = useState([]);
+  const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
+  const displayMenuRef = useRef(null);
   const scrollContainerRef = useRef(null);
   const manualPauseTimeoutRef = useRef(null);
 
@@ -207,10 +210,22 @@ export default function DisplayHomePage() {
     }
   }
 
+  async function refreshAvailableBoards() {
+    try {
+      const response = await fetch("/api/boards/public", { cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Failed to load displays");
+      setAvailableBoards(Array.isArray(payload.boards) ? payload.boards : []);
+    } catch {
+      setAvailableBoards([]);
+    }
+  }
+
   useEffect(() => {
     registerBoard();
     refreshState();
     refreshSensor();
+    refreshAvailableBoards();
     const clockTimer = setInterval(() => setClock(new Date()), 1000);
     const refreshTimer = setInterval(refreshState, 1000);
     const heartbeatTimer = setInterval(sendHeartbeat, 5000);
@@ -273,6 +288,33 @@ export default function DisplayHomePage() {
         clearTimeout(manualPauseTimeoutRef.current);
       }
     };
+  }, []);
+
+  useEffect(() => {
+    if (!isDisplayMenuOpen) return;
+
+    function handleOutsideClick(event) {
+      if (displayMenuRef.current && !displayMenuRef.current.contains(event.target)) {
+        setIsDisplayMenuOpen(false);
+      }
+    }
+
+    function handleEscape(event) {
+      if (event.key === "Escape") setIsDisplayMenuOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isDisplayMenuOpen]);
+
+  useEffect(() => {
+    refreshAvailableBoards();
+    const boardListTimer = setInterval(refreshAvailableBoards, 10000);
+    return () => clearInterval(boardListTimer);
   }, []);
 
   const timeStr = clock.toLocaleTimeString("en-IN", {
@@ -363,7 +405,7 @@ export default function DisplayHomePage() {
               <span className="h-px w-8 bg-gray-300" />
             </div>
             </div>
-            <div className="display-masthead-actions flex items-center justify-end gap-3">
+            <div className="display-masthead-actions relative flex items-center justify-end gap-3" ref={displayMenuRef}>
               <span className={
                 "display-status " +
                 (isConnected
@@ -373,12 +415,46 @@ export default function DisplayHomePage() {
                 {isConnected ? "LIVE" : "OFFLINE"}
               </span>
               <span className="display-clock font-mono text-base tabular-nums md:text-lg">{timeStr}</span>
-              <Link
-                href="/"
-                className="display-admin-link"
+              <button
+                type="button"
+                className="display-menu-button"
+                aria-label="Open display menu"
+                aria-expanded={isDisplayMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setIsDisplayMenuOpen((open) => !open)}
               >
-                Admin login
-              </Link>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+
+              {isDisplayMenuOpen && (
+                <div className="display-menu-dropdown" role="menu">
+                  <div className="display-menu-section">
+                    <p className="display-menu-heading">Available displays</p>
+                    {availableBoards.length ? (
+                      availableBoards.map((board) => (
+                        <Link
+                          key={board.board_id}
+                          href={`/y/${selectedYear}/${encodeURIComponent(board.board_id)}`}
+                          className={`display-menu-item ${board.board_id === boardId ? "display-menu-item-active" : ""}`}
+                          role="menuitem"
+                          onClick={() => setIsDisplayMenuOpen(false)}
+                        >
+                          <span>{board.name || `Board ${board.board_id}`}</span>
+                          <span className="display-menu-live-dot" aria-label="Online" />
+                        </Link>
+                      ))
+                    ) : (
+                      <p className="display-menu-empty">No displays online</p>
+                    )}
+                  </div>
+                  <div className="display-menu-divider" />
+                  <Link href="/" className="display-menu-admin" role="menuitem">
+                    Admin login
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </header>
