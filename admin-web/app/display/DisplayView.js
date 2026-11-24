@@ -438,6 +438,24 @@ export default function DisplayHomePage() {
               {isDisplayMenuOpen && (
                 <div className="display-menu-dropdown" role="menu">
                   <div className="display-menu-section">
+                    <p className="display-menu-heading">Switch notice year</p>
+                    <nav className="display-menu-years" aria-label="Switch notice board year">
+                      {VALID_YEARS.map((year) => (
+                        <Link
+                          key={year}
+                          href={`/y/${year}/${encodeURIComponent(boardId)}`}
+                          className={`display-menu-year ${selectedYear === year ? "display-menu-year-active" : ""}`}
+                          role="menuitem"
+                          aria-current={selectedYear === year ? "page" : undefined}
+                          onClick={() => setIsDisplayMenuOpen(false)}
+                        >
+                          Year {year}
+                        </Link>
+                      ))}
+                    </nav>
+                  </div>
+                  <div className="display-menu-divider" />
+                  <div className="display-menu-section">
                     <p className="display-menu-heading">All displays</p>
                     {availableBoards.length ? (
                       availableBoards.map((board) => (
@@ -617,25 +635,6 @@ export default function DisplayHomePage() {
           </div>
         </main>
 
-        <footer className="display-footer flex-shrink-0 px-6 py-3 md:px-12">
-          <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-2 text-xs text-board-muted">
-            <nav className="display-year-switcher flex items-center gap-1.5" aria-label="Switch notice board year">
-              <span className="display-year-label mr-1">Year</span>
-              {VALID_YEARS.map((year) => (
-                <Link
-                  key={year}
-                  href={`/y/${year}/${encodeURIComponent(boardId)}`}
-                  className={`display-year-button ${selectedYear === year ? "display-year-button-active" : ""}`}
-                >
-                  {year}
-                </Link>
-              ))}
-            </nav>
-            <span>
-              {yearFilteredNotices.length} active notice{yearFilteredNotices.length !== 1 ? "s" : ""} for Year {selectedYear}
-            </span>
-          </div>
-        </footer>
       </div>
     </div>
   );

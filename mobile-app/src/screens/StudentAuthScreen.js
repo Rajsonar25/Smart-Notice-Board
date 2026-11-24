@@ -43,7 +43,7 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
         setError("Student not found. Please sign up first.");
         return;
       }
-      onStudentLogin?.(student);
+      await onStudentLogin?.(student);
       navigation.reset({ index: 0, routes: [{ name: "PublicDisplay" }] });
     } catch (err) {
       setError(err?.message || "Unable to log in.");
@@ -81,7 +81,7 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
         throw insertError;
       }
 
-      onStudentLogin?.(data);
+      await onStudentLogin?.(data);
       navigation.reset({ index: 0, routes: [{ name: "PublicDisplay" }] });
     } catch (err) {
       setError(err?.message || "Unable to sign up.");

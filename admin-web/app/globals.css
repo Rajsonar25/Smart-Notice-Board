@@ -347,40 +347,28 @@ body {
   font-family: "JetBrains Mono", monospace;
 }
 
-.display-footer {
-  background: var(--display-panel);
-  border-top: 1px solid var(--display-line);
+.display-menu-years {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0.25rem 0.65rem 0.5rem;
 }
 
-.display-year-switcher {
-  color: var(--display-muted);
-}
-
-.display-year-label {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.display-year-button {
+.display-menu-year {
   align-items: center;
   border: 1px solid var(--display-line);
   color: var(--display-muted);
   display: inline-flex;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   justify-content: center;
-  min-height: 1.65rem;
-  min-width: 1.9rem;
-  padding: 0 0.45rem;
+  min-height: 2.25rem;
+  text-decoration: none;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.display-year-button:hover,
-.display-year-button-active {
+.display-menu-year:hover,
+.display-menu-year-active {
   background: var(--display-teal);
   border-color: var(--display-teal);
   color: #fff;

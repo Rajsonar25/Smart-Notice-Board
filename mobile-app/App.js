@@ -19,6 +19,7 @@ import RoleSelectScreen from "./src/screens/RoleSelectScreen";
 import StudentAuthScreen from "./src/screens/StudentAuthScreen";
 import { fetchAdminProfile, fetchBoards, fetchNotices } from "./src/api";
 import { supabase } from "./src/supabaseClient";
+import { clearStudentSession, loadStudentSession, saveStudentSession } from "./src/studentSession";
 
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
@@ -174,19 +175,44 @@ export default function App() {
       }
     };
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!isMounted) return;
-      if (data?.session) {
-        try {
-          await hydrateSession(data.session);
-        } catch {
-          if (isMounted) {
-            await supabase.auth.signOut();
-          }
+    const restoreSession = async () => {
+      try {
+        const [savedStudent, authResult] = await Promise.all([
+          loadStudentSession().catch((restoreError) => {
+            console.error("Unable to restore the saved student session.", restoreError);
+            return null;
+          }),
+          supabase.auth.getSession().catch((restoreError) => ({
+            data: null,
+            error: restoreError,
+          })),
+        ]);
+        if (!isMounted) return;
+
+        if (authResult.error) {
+          console.error("Unable to restore the saved admin session.", authResult.error);
         }
+
+        if (authResult.data?.session) {
+          try {
+            await hydrateSession(authResult.data.session);
+          } catch {
+            if (isMounted) {
+              await supabase.auth.signOut();
+              if (savedStudent) setStudent(savedStudent);
+            }
+          }
+        } else {
+          setStudent(savedStudent);
+        }
+      } catch (restoreError) {
+        console.error("Unable to restore the saved app session.", restoreError);
+      } finally {
+        if (isMounted) setLoading(false);
       }
-      setLoading(false);
-    });
+    };
+
+    restoreSession();
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === "SIGNED_IN") return;
@@ -258,11 +284,13 @@ export default function App() {
     setProfile(null);
   };
 
-  const handleStudentLogin = (studentProfile) => {
-    setStudent(studentProfile || null);
+  const handleStudentLogin = async (studentProfile) => {
+    const savedStudent = await saveStudentSession(studentProfile);
+    setStudent(savedStudent);
   };
 
-  const handleStudentLogout = () => {
+  const handleStudentLogout = async () => {
+    await clearStudentSession();
     setStudent(null);
     navigationRef.current?.resetRoot({
       index: 0,
