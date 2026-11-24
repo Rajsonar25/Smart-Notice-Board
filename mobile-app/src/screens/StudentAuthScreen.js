@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../supabaseClient";
 
 const YEARS = [2, 3, 4];
@@ -90,11 +91,11 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
   };
 
   return (
+    <SafeAreaView style={styles.safeArea}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.brandBlock}>
-        <View style={styles.logo}>
-          <Text style={styles.logoText}>SN</Text>
-        </View>
+        <Image source={require("../../assets/college-logo-wide.png")} style={styles.logo} resizeMode="contain" />
         <Text style={styles.title}>Student Access</Text>
         <Text style={styles.subtitle}>Login or sign up to view notices</Text>
       </View>
@@ -119,7 +120,7 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
         <TextInput
           style={styles.input}
           placeholder="you@school.edu"
-          placeholderTextColor="#9ca3af"
+          placeholderTextColor="#66766c"
           autoCapitalize="none"
           keyboardType="email-address"
           value={email}
@@ -132,7 +133,7 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
             <TextInput
               style={styles.input}
               placeholder="9876543210"
-              placeholderTextColor="#9ca3af"
+              placeholderTextColor="#66766c"
               keyboardType="phone-pad"
               value={mobile}
               onChangeText={setMobile}
@@ -160,7 +161,7 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
           onPress={mode === "login" ? handleLogin : handleSignup}
           disabled={loading}
         >
-          {loading ? <ActivityIndicator color="#111827" /> : <Text style={styles.buttonText}>{mode === "login" ? "Login" : "Sign Up"}</Text>}
+          {loading ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>{mode === "login" ? "Login" : "Sign Up"}</Text>}
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate("RoleSelect")}>
@@ -168,13 +169,17 @@ export default function StudentAuthScreen({ navigation, onStudentLogin }) {
         </TouchableOpacity>
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  safeArea: { flex: 1, backgroundColor: "#eef6f1" },
   container: {
     flexGrow: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#eef6f1",
     padding: 24,
     justifyContent: "center",
   },
@@ -183,18 +188,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    backgroundColor: "#e5e7eb",
-    alignItems: "center",
-    justifyContent: "center",
+    width: "100%",
+    maxWidth: 340,
+    height: 86,
     marginBottom: 16,
-  },
-  logoText: {
-    color: "#374151",
-    fontWeight: "900",
-    fontSize: 20,
   },
   title: {
     fontSize: 30,
@@ -210,8 +207,8 @@ const styles = StyleSheet.create({
   },
   card: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 16,
+    borderColor: "#c8ded3",
+    borderRadius: 10,
     backgroundColor: "#ffffff",
     padding: 22,
     shadowColor: "#000000",
@@ -234,15 +231,15 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   tabButtonActive: {
-    backgroundColor: "#e5e7eb",
-    borderColor: "#d1d5db",
+    backgroundColor: "#147a5a",
+    borderColor: "#147a5a",
   },
   tabText: {
     color: "#6b7280",
     fontWeight: "800",
   },
   tabTextActive: {
-    color: "#111827",
+    color: "#ffffff",
   },
   label: {
     color: "#6b7280",
@@ -274,24 +271,25 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   yearChipActive: {
-    backgroundColor: "#e5e7eb",
+    backgroundColor: "#147a5a",
+    borderColor: "#147a5a",
   },
   yearChipText: {
     color: "#6b7280",
     fontWeight: "800",
   },
   yearChipTextActive: {
-    color: "#111827",
+    color: "#ffffff",
   },
   button: {
-    backgroundColor: "#e5e7eb",
+    backgroundColor: "#147a5a",
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: "center",
     marginTop: 6,
   },
   buttonText: {
-    color: "#000000",
+    color: "#ffffff",
     fontWeight: "800",
     fontSize: 16,
   },

@@ -6,6 +6,17 @@ import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 const NON_ADMIN_MESSAGE = "this email is not registered for admin. contact the supervisor";
+const MAX_NOTICE_ATTACHMENTS = 10;
+const MAX_NOTICE_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_EXTENSION = /\.(jpe?g|png|gif|webp|pdf|docx?|pptx?|xlsx?|txt|csv|rtf|md|odt|ods|odp)$/i;
+const NOTICE_ATTACHMENT_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.rtf,.md,.odt,.ods,.odp";
+
+function getNoticeAttachments(notice) {
+  if (Array.isArray(notice.attachments) && notice.attachments.length) return notice.attachments;
+  return notice.image_url
+    ? [{ name: "Existing image", url: notice.image_url, path: null, mimeType: "image/jpeg", size: 0 }]
+    : [];
+}
 
 // ── helpers ─────────────────────────────────────────────────────
 function toIsoOrNull(value) {
@@ -143,12 +154,11 @@ export default function HomePage() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState("");
-  const [imageUploadName, setImageUploadName] = useState("");
+  const [selectedFiles, setSelectedFiles] = useState([]);
   const [form, setForm] = useState({
     title: "",
     content: "",
-    noticeType: "text",
-    imageUrl: "",
+    attachments: [],
     targetYears: [2, 3, 4],
     targetBoards: [],
     priority: 2,
@@ -271,13 +281,14 @@ export default function HomePage() {
     async (path, method, body, token) => {
       const tok = token || accessToken;
       const m = method || "GET";
+      const isFormData = body && typeof body.append === "function";
       const res = await fetch(`${backendUrl}${path}`, {
         method: m,
         headers: {
-          "Content-Type": "application/json",
+          ...(!isFormData ? { "Content-Type": "application/json" } : {}),
           Authorization: `Bearer ${tok}`,
         },
-        body: body ? JSON.stringify(body) : undefined,
+        body: body ? isFormData ? body : JSON.stringify(body) : undefined,
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload.error || "Request failed");
@@ -374,8 +385,7 @@ export default function HomePage() {
     setForm({
       title: "",
       content: "",
-      noticeType: "text",
-      imageUrl: "",
+      attachments: [],
       targetYears: [2, 3, 4],
       targetBoards: [],
       priority: 2,
@@ -383,7 +393,7 @@ export default function HomePage() {
       endAt: "",
     });
     setEditingId("");
-    setImageUploadName("");
+    setSelectedFiles([]);
   }
 
   async function hydrateFromSession(session) {
@@ -529,35 +539,28 @@ export default function HomePage() {
     return () => clearInterval(interval);
   }, [profile, accessToken, activeTab, loadNotices]);
 
-  async function handleLocalImageUpload(event) {
-    const file = event.target.files?.[0];
-    if (!file) {
+  function handleAttachmentSelection(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+
+    const unsupported = files.find((file) => !ALLOWED_ATTACHMENT_EXTENSION.test(file.name));
+    if (unsupported) {
+      showError(`Unsupported attachment type: ${unsupported.name}.`);
       return;
     }
-
-    if (!file.type.startsWith("image/")) {
-      showError("Please select a valid image file.");
+    const tooLarge = files.find((file) => file.size > MAX_NOTICE_ATTACHMENT_BYTES);
+    if (tooLarge) {
+      showError(`${tooLarge.name} exceeds the 10 MB per-file limit.`);
       return;
     }
-
-    // Keep payload size reasonable for DB text storage.
-    if (file.size > 3 * 1024 * 1024) {
-      showError("Image is too large. Please choose an image under 3MB.");
+    if (form.attachments.length + selectedFiles.length + files.length > MAX_NOTICE_ATTACHMENTS) {
+      showError(`A notice can have up to ${MAX_NOTICE_ATTACHMENTS} attachments.`);
       return;
     }
 
     setError("");
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      setForm((prev) => ({ ...prev, noticeType: "image", imageUrl: dataUrl }));
-      setImageUploadName(file.name);
-    };
-    reader.onerror = () => {
-      showError("Unable to read the selected file.");
-    };
-    reader.readAsDataURL(file);
+    setSelectedFiles((current) => [...current, ...files]);
   }
 
   async function handleGoogleLogin() {
@@ -656,19 +659,21 @@ export default function HomePage() {
       const payload = {
         title: form.title.trim(),
         content: form.content.trim() || null,
-        noticeType: form.noticeType,
-        imageUrl: form.imageUrl.trim() || null,
+        attachments: form.attachments,
         targetYears: form.targetYears,
         targetBoards: form.targetBoards,
         priority: Number(form.priority) || 2,
         startAt: toIsoOrNull(form.startAt),
         endAt: toIsoOrNull(form.endAt),
       };
+      const body = new FormData();
+      body.append("notice", JSON.stringify(payload));
+      selectedFiles.forEach((file) => body.append("attachments", file));
       if (editingId) {
-        await callApi("/api/notices/" + editingId, "PUT", payload);
+        await callApi("/api/notices/" + editingId, "PUT", body);
         showSuccess("Notice updated successfully.");
       } else {
-        await callApi("/api/notices", "POST", payload);
+        await callApi("/api/notices", "POST", body);
         showSuccess("Notice created and published.");
       }
       await loadNotices(accessToken);
@@ -685,15 +690,14 @@ export default function HomePage() {
     setForm({
       title: notice.title || "",
       content: notice.content || "",
-      noticeType: notice.notice_type || "text",
-      imageUrl: notice.image_url || "",
+      attachments: getNoticeAttachments(notice),
       targetYears: notice.target_years?.length ? notice.target_years : [2, 3, 4],
       targetBoards: notice.target_board_ids?.length ? notice.target_board_ids : [],
       priority: notice.priority || 2,
       startAt: notice.start_at ? new Date(notice.start_at).toISOString().slice(0, 16) : "",
       endAt: notice.end_at ? new Date(notice.end_at).toISOString().slice(0, 16) : "",
     });
-    setImageUploadName("");
+    setSelectedFiles([]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1105,32 +1109,11 @@ export default function HomePage() {
                   />
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">Notice Type</label>
-                    <div className="flex gap-2">
-                      {["text", "image"].map((type) => (
-                        <button
-                          key={type}
-                          type="button"
-                          className={`flex-1 px-4 py-2 rounded-xl font-semibold text-sm capitalize transition-all ${
-                            form.noticeType === type 
-                              ? "bg-gray-200 text-black shadow-md" 
-                              : "bg-white text-gray-500 hover:bg-gray-100 hover:text-black"
-                          }`}
-                          onClick={() => setForm((p) => ({ ...p, noticeType: type }))}
-                        >
-                          {type}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <fieldset>
-                      <legend className="block text-sm font-semibold text-slate-700 mb-1.5">Priority</legend>
-                      <p className="mb-2 text-xs text-slate-500">Choose one priority level. High is highlighted first on display screens.</p>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <fieldset>
+                    <legend className="block text-sm font-semibold text-slate-700 mb-1.5">Priority</legend>
+                    <p className="mb-2 text-xs text-slate-500">Choose one priority level. High is highlighted first on display screens.</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       {[
                         { value: 3, label: "High", helper: "Urgent announcements" },
                         { value: 2, label: "Medium", helper: "Important updates" },
@@ -1157,45 +1140,9 @@ export default function HomePage() {
                           </div>
                         </label>
                       ))}
-                      </div>
-                    </fieldset>
-                  </div>
+                    </div>
+                  </fieldset>
                 </div>
-
-                {form.noticeType === "image" && (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-sm font-semibold text-slate-700 mb-1.5">Image URL</label>
-                      <input
-                        type="text"
-                        value={form.imageUrl}
-                        onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                        placeholder="https://…"
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-slate-700 mb-1.5">Or Upload From Local Machine</label>
-                      <div className="relative">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleLocalImageUpload}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
-                        />
-                      </div>
-                      {imageUploadName && (
-                        <p className="mt-1 text-xs text-emerald-600">✓ Selected: {imageUploadName}</p>
-                      )}
-                    </div>
-                    {form.imageUrl && (
-                      <div className="mt-3 rounded-xl border border-slate-200 p-4 bg-slate-50">
-                        <p className="text-xs text-slate-500 mb-2">Preview:</p>
-                        <img src={form.imageUrl} alt="Preview" className="max-h-48 w-full rounded-lg object-contain bg-white" />
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">Content</label>
@@ -1206,6 +1153,41 @@ export default function HomePage() {
                     rows={4}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 transition resize-none"
                   />
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-700 mb-1.5">Attachments</label>
+                    <p className="mb-2 text-xs text-slate-500">Add up to 10 images or documents (PDF, Word, Excel, PowerPoint, text); each file can be up to 10 MB.</p>
+                    <input
+                      type="file"
+                      accept={NOTICE_ATTACHMENT_ACCEPT}
+                      multiple
+                      onChange={handleAttachmentSelection}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                    />
+                  </div>
+                  {form.attachments.map((attachment, index) => (
+                    <div key={attachment.path || attachment.url || `existing-${index}`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                      <a href={attachment.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm font-medium text-indigo-700 hover:underline">
+                        {attachment.name || "Existing attachment"}
+                      </a>
+                      <button type="button" onClick={() => setForm((current) => ({
+                        ...current,
+                        attachments: current.attachments.filter((_, itemIndex) => itemIndex !== index),
+                      }))} className="text-xs font-semibold text-rose-600 hover:text-rose-800">
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  {selectedFiles.map((file, index) => (
+                    <div key={`${file.name}-${index}`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{file.name}</span>
+                      <button type="button" onClick={() => setSelectedFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="text-xs font-semibold text-rose-600 hover:text-rose-800">
+                        Remove
+                      </button>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1412,7 +1394,7 @@ export default function HomePage() {
                       <tr>
                         <th className="px-6 py-3">Title & Content</th>
                         <th className="px-4 py-3">Sender</th>
-                        <th className="px-4 py-3">Type</th>
+                        <th className="px-4 py-3">Attachments</th>
                         <th className="px-4 py-3">Priority</th>
                         <th className="px-4 py-3">Year</th>
                         <th className="px-4 py-3">Board</th>
@@ -1437,9 +1419,19 @@ export default function HomePage() {
                               <span className="text-sm text-slate-700">{notice.sender_name || "Unknown"}</span>
                             </td>
                             <td className="px-4 py-4">
-                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-700">
-                                {notice.notice_type}
-                              </span>
+                              <div className="space-y-1">
+                                {getNoticeAttachments(notice).length ? getNoticeAttachments(notice).map((attachment, index) => (
+                                  <a
+                                    key={attachment.path || attachment.url || index}
+                                    href={attachment.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="block max-w-[220px] truncate text-xs font-medium text-indigo-700 hover:underline"
+                                  >
+                                    {attachment.name || "Open attachment"}
+                                  </a>
+                                )) : <span className="text-xs text-slate-400">None</span>}
+                              </div>
                             </td>
                             <td className="px-4 py-4">
                               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityStyle.bg}`}>

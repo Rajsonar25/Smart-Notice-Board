@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser, requireRole } from "../../../lib/server/auth";
+import {
+  createLegacyImageAttachment,
+  getLegacyImageUrl,
+  NoticeAttachmentError,
+  readNoticeInput,
+  removeNoticeAttachments,
+  uploadNoticeAttachments,
+  MAX_NOTICE_ATTACHMENTS,
+} from "../../../lib/server/notice-attachments";
 import { purgeExpiredNotices } from "../../../lib/server/notices";
 import { sortNoticesForDisplay } from "../../../lib/server/priority";
 import { supabaseAdmin } from "../../../lib/server/supabase";
@@ -11,10 +20,25 @@ export async function DELETE(request) {
   const roleCheck = await requireRole(auth.user.id, ["admin", "teacher"]);
   if (roleCheck.error) return roleCheck.error;
 
-  // Delete all notices for this admin
+  const { data: notices, error: listError } = await supabaseAdmin
+    .from("notices")
+    .select("attachments, image_url")
+    .eq("created_by", auth.user.id);
+  if (listError) {
+    return NextResponse.json({ error: listError.message }, { status: 500 });
+  }
+
   const { error } = await supabaseAdmin.from("notices").delete().eq("created_by", auth.user.id);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  try {
+    await removeNoticeAttachments((notices || []).flatMap((notice) => (
+      notice.attachments?.length ? notice.attachments : notice.image_url ? [createLegacyImageAttachment(notice.image_url)] : []
+    )));
+  } catch (cleanupError) {
+    return NextResponse.json({ error: cleanupError.message }, { status: cleanupError.statusCode || 500 });
   }
   return NextResponse.json({ success: true });
 }
@@ -46,11 +70,16 @@ export async function POST(request) {
   const roleCheck = await requireRole(auth.user.id, ["admin", "teacher"]);
   if (roleCheck.error) return roleCheck.error;
 
-  const body = await request.json().catch(() => ({}));
+  let input;
+  try {
+    input = await readNoticeInput(request);
+  } catch (inputError) {
+    return NextResponse.json({ error: inputError.message }, { status: inputError.statusCode || 400 });
+  }
+  const { body, files } = input;
   const {
     title,
     content,
-    noticeType = "text",
     imageUrl = null,
     startAt = null,
     endAt = null,
@@ -61,6 +90,19 @@ export async function POST(request) {
 
   if (!title) {
     return NextResponse.json({ error: "title is required" }, { status: 400 });
+  }
+
+  let attachments = [];
+  try {
+    attachments = await uploadNoticeAttachments(auth.user.id, files);
+    if (!attachments.length && imageUrl) {
+      attachments = [createLegacyImageAttachment(imageUrl)];
+    }
+    if (attachments.length > MAX_NOTICE_ATTACHMENTS) {
+      throw new NoticeAttachmentError(`A notice can have up to ${MAX_NOTICE_ATTACHMENTS} attachments.`);
+    }
+  } catch (uploadError) {
+    return NextResponse.json({ error: uploadError.message }, { status: uploadError.statusCode || 500 });
   }
 
   const { data: profileRow } = await supabaseAdmin
@@ -76,8 +118,9 @@ export async function POST(request) {
     .insert({
       title,
       content: content || null,
-      notice_type: noticeType,
-      image_url: imageUrl,
+      notice_type: getLegacyImageUrl(attachments) ? "image" : "text",
+      image_url: getLegacyImageUrl(attachments),
+      attachments: attachments.filter((attachment) => !attachment.legacy),
       start_at: startAt,
       end_at: endAt,
       target_years: Array.isArray(targetYears) && targetYears.length ? targetYears : [2, 3, 4],
@@ -91,6 +134,14 @@ export async function POST(request) {
     .single();
 
   if (error) {
+    try {
+      await removeNoticeAttachments(attachments);
+    } catch (cleanupError) {
+      return NextResponse.json(
+        { error: `${error.message}. Uploaded files could not be cleaned up: ${cleanupError.message}` },
+        { status: cleanupError.statusCode || 500 }
+      );
+    }
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 

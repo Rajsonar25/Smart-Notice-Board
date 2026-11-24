@@ -5,29 +5,88 @@ function baseUrl() {
 }
 
 async function parseJson(response) {
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.error || "Request failed");
   }
   return data;
 }
 
-export async function fetchAdminProfile(token) {
-  const response = await fetch(`${baseUrl()}/api/auth/me`, {
+async function adminRequest(path, token, method = "GET", body) {
+  const isFormData = body && typeof body.append === "function";
+  const response = await fetch(`${baseUrl()}${path}`, {
+    method,
     headers: {
-      Authorization: `Bearer ${token}`,
+      ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
   });
   return parseJson(response);
 }
 
+export async function fetchAdminProfile(token) {
+  return adminRequest("/api/auth/me", token);
+}
+
 export async function fetchBoards(token) {
-  const response = await fetch(`${baseUrl()}/api/boards`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  return parseJson(response);
+  return adminRequest("/api/boards", token);
+}
+
+export async function requestAdminSignup({ displayName, email, password }) {
+  return adminRequest("/api/admin-requests/signup", null, "POST", { displayName, email, password });
+}
+
+export async function requestGoogleAdminApproval(token) {
+  return adminRequest("/api/admin-requests/google", token, "POST");
+}
+
+export async function fetchAdminNotices(token) {
+  return adminRequest("/api/notices", token);
+}
+
+export async function createNotice(token, notice) {
+  return adminRequest("/api/notices", token, "POST", notice);
+}
+
+export async function updateNotice(token, noticeId, notice) {
+  return adminRequest(`/api/notices/${encodeURIComponent(noticeId)}`, token, "PUT", notice);
+}
+
+export async function deleteNotice(token, noticeId) {
+  return adminRequest(`/api/notices/${encodeURIComponent(noticeId)}`, token, "DELETE");
+}
+
+export async function deleteAllNotices(token) {
+  return adminRequest("/api/notices", token, "DELETE");
+}
+
+export async function fetchActiveAlert(token) {
+  return adminRequest("/api/alerts/active", token);
+}
+
+export async function triggerManualAlert(token, message) {
+  return adminRequest("/api/alerts/manual", token, "POST", { message });
+}
+
+export async function resolveAlert(token, alertId) {
+  return adminRequest(`/api/alerts/${encodeURIComponent(alertId)}/resolve`, token, "POST");
+}
+
+export async function fetchNotifications(token, limit = 25) {
+  return adminRequest(`/api/notifications?limit=${limit}`, token);
+}
+
+export async function fetchIotStatus(token) {
+  return adminRequest("/api/iot/status", token);
+}
+
+export async function fetchAdminRequests(token) {
+  return adminRequest("/api/admin-requests", token);
+}
+
+export async function decideAdminRequest(token, requestId, decision) {
+  return adminRequest("/api/admin-requests/approve", token, "POST", { requestId, decision });
 }
 
 export async function fetchDisplayState(boardId) {

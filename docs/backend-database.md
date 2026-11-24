@@ -27,8 +27,8 @@ This table is created by migration `007_admin_approval_requests.sql`. It is mana
 - id
 - title
 - content
-- notice_type (text, image)
-- image_url
+- attachments (JSON metadata for uploaded files)
+- notice_type and image_url (legacy image compatibility fields)
 - start_at
 - end_at
 - target_years
@@ -39,6 +39,8 @@ This table is created by migration `007_admin_approval_requests.sql`. It is mana
 - created_by
 - created_at
 - updated_at
+
+Notice files are stored in the public Supabase Storage bucket `notice-attachments`. New notice forms support up to 10 image/document attachments per notice, with a 10 MB per-file limit. `notice_type` and `image_url` remain for older notices and hardware display compatibility.
 
 ### alerts
 - id

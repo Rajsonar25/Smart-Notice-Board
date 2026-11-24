@@ -51,8 +51,9 @@ Open:
 3) Update the email inside [admin-web/supabase/migrations/002_seed_admin_profile.sql](admin-web/supabase/migrations/002_seed_admin_profile.sql).
 4) Run the seed SQL to create the superadmin profile.
 5) Run [admin-web/supabase/migrations/007_admin_approval_requests.sql](admin-web/supabase/migrations/007_admin_approval_requests.sql).
-6) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
-7) Restart `admin-web`, then sign in.
+6) Run [admin-web/supabase/migrations/008_notice_attachments.sql](admin-web/supabase/migrations/008_notice_attachments.sql) to add the public notice-attachment bucket.
+7) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
+8) Restart `admin-web`, then sign in.
 
 ### Admin approval workflow
 
@@ -117,16 +118,20 @@ Key values to set in the sketch:
 - `POST /api/iot/fire-event` - fire event trigger
 - `GET /api/notifications` - recent system notifications
 
+Notice create/update requests accept multipart form data with a `notice` JSON field and repeated `attachments` file fields. Uploaded files are served from the public `notice-attachments` Supabase Storage bucket.
+
 ## Data model (Supabase)
 
 Primary tables used by the app:
 - `profiles` - user roles (`admin`, `teacher`)
-- `notices` - notice content and targeting
+- `notices` - notice content, targeting, and attachment metadata
 - `alerts` - fire/manual alerts
 - `boards` - display registrations and last heartbeat
 - `iot_device_status` - IoT telemetry heartbeat
 - `fire_logs` - fire detection logs
 - `notifications` - board status notifications
+
+Notices can include up to 10 public attachments, each up to 10 MB. Supported formats include common images, PDF, Word, Excel, PowerPoint, and text files.
 
 ## Notes
 

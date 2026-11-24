@@ -1,12 +1,11 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function RoleSelectScreen({ navigation }) {
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       <View style={styles.brandBlock}>
-        <View style={styles.logo}>
-          <Text style={styles.logoText}>SN</Text>
-        </View>
+        <Image source={require("../../assets/college-logo-wide.png")} style={styles.logo} resizeMode="contain" />
         <Text style={styles.title}>Smart Notice Board</Text>
         <Text style={styles.subtitle}>Choose your role to continue</Text>
       </View>
@@ -16,18 +15,18 @@ export default function RoleSelectScreen({ navigation }) {
         <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate("StudentAuth")}>
           <Text style={styles.primaryButtonText}>Student</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate("Login", { autoStart: true })}>
+        <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate("Login")}>
           <Text style={styles.secondaryButtonText}>Admin</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#eef6f1",
     padding: 24,
     justifyContent: "center",
   },
@@ -36,18 +35,10 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    backgroundColor: "#e5e7eb",
-    alignItems: "center",
-    justifyContent: "center",
+    width: "100%",
+    maxWidth: 340,
+    height: 86,
     marginBottom: 16,
-  },
-  logoText: {
-    color: "#374151",
-    fontWeight: "900",
-    fontSize: 20,
   },
   title: {
     fontSize: 30,
@@ -63,8 +54,8 @@ const styles = StyleSheet.create({
   },
   card: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 16,
+    borderColor: "#c8ded3",
+    borderRadius: 10,
     backgroundColor: "#ffffff",
     padding: 22,
     shadowColor: "#000000",
@@ -79,13 +70,13 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   primaryButton: {
-    backgroundColor: "#e5e7eb",
+    backgroundColor: "#147a5a",
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: "center",
   },
   primaryButtonText: {
-    color: "#000000",
+    color: "#ffffff",
     fontWeight: "800",
     fontSize: 16,
   },

@@ -61,16 +61,25 @@ async function registerForPushNotificationsAsync() {
   }
 }
 
-function DrawerNavigator({ boards, student, onStudentLogout }) {
+function DrawerNavigator({ boards, student, admin, onStudentLogout, onAdminLogout }) {
   return (
     <Drawer.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: "#0b1424" },
-        headerTintColor: "#e6edf7",
-        sceneContainerStyle: { backgroundColor: "#0b1424" },
-        drawerStyle: { backgroundColor: "#0b1424" },
+        headerStyle: { backgroundColor: "#f5f2ea" },
+        headerTintColor: "#24483d",
+        sceneContainerStyle: { backgroundColor: "#eef6f1" },
+        drawerStyle: { backgroundColor: "#ffffff" },
       }}
-      drawerContent={(props) => <BoardDrawerContent {...props} boards={boards} student={student} onStudentLogout={onStudentLogout} />}
+      drawerContent={(props) => (
+        <BoardDrawerContent
+          {...props}
+          boards={boards}
+          student={student}
+          admin={admin}
+          onStudentLogout={onStudentLogout}
+          onAdminLogout={onAdminLogout}
+        />
+      )}
     >
       <Drawer.Screen
         name="NoticeBoard"
@@ -179,7 +188,8 @@ export default function App() {
       setLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "SIGNED_IN") return;
       if (nextSession) {
         hydrateSession(nextSession).catch(() => {});
       } else {
@@ -267,10 +277,10 @@ export default function App() {
       return (
         <>
           <Stack.Screen name="Home" options={{ headerShown: false }}>
-            {(props) => <HomeScreen {...props} profile={profile} onLogout={handleLogout} />}
+            {(props) => <HomeScreen {...props} profile={profile} sessionToken={session.access_token} onLogout={handleLogout} />}
           </Stack.Screen>
           <Stack.Screen name="Drawer" options={{ headerShown: false }}>
-          {() => <DrawerNavigator boards={boards} student={profile} onStudentLogout={() => {}} />}
+          {() => <DrawerNavigator boards={boards} admin={profile} onAdminLogout={handleLogout} />}
           </Stack.Screen>
         </>
       );
@@ -328,12 +338,12 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#0b1424",
+    backgroundColor: "#eef6f1",
   },
   loading: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#0b1424",
+    backgroundColor: "#eef6f1",
   },
 });

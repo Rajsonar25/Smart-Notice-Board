@@ -36,7 +36,7 @@ The admin dashboard is the control center for teachers and admins. It handles:
 ## Main tabs
 
 ### 1) Notices tab
-- Create text or image notices.
+- Web and mobile admins can create notices with optional image and document attachments (PDF, Word, Excel, PowerPoint, and text files).
 - Targets: year (2/3/4) and specific boards.
 - Priority levels: low, medium, high.
 - Schedule start/end time (optional).

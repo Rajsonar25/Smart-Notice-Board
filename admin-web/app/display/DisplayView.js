@@ -8,6 +8,13 @@ const DEFAULT_BOARD_ID = "main-board";
 const DEFAULT_YEAR = 2;
 const VALID_YEARS = [2, 3, 4];
 
+function getNoticeAttachments(notice) {
+  if (Array.isArray(notice.attachments) && notice.attachments.length) return notice.attachments;
+  return notice.image_url
+    ? [{ name: "Existing image", url: notice.image_url, mimeType: "image/jpeg" }]
+    : [];
+}
+
 function parseYear(value) {
   const parsed = Number(value);
   return VALID_YEARS.includes(parsed) ? parsed : null;
@@ -549,15 +556,35 @@ export default function DisplayHomePage() {
                                 {notice.content}
                               </p>
                             ) : null}
-                            {notice.notice_type === "image" && notice.image_url ? (
-                              <a href={notice.image_url} title="Open image in full view">
-                                <img
-                                  src={notice.image_url}
-                                  alt={notice.title}
-                                  className="display-notice-image mt-3 w-full transition hover:opacity-90"
-                                />
-                              </a>
-                            ) : null}
+                            {getNoticeAttachments(notice).map((attachment, attachmentIndex) => (
+                              attachment.mimeType?.startsWith("image/") ? (
+                                <a
+                                  key={attachment.path || attachment.url || attachmentIndex}
+                                  href={attachment.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="Open image in full view"
+                                >
+                                  <img
+                                    src={attachment.url}
+                                    alt={attachment.name || notice.title}
+                                    className="display-notice-image mt-3 w-full transition hover:opacity-90"
+                                  />
+                                </a>
+                              ) : (
+                                <a
+                                  key={attachment.path || attachment.url || attachmentIndex}
+                                  href={attachment.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  download={attachment.name}
+                                  className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white/70 px-4 py-3 text-sm font-semibold text-board-text transition hover:bg-white"
+                                >
+                                  <span className="min-w-0 truncate">{attachment.name || "Open attachment"}</span>
+                                  <span className="shrink-0 text-xs text-board-muted">Open / download</span>
+                                </a>
+                              )
+                            ))}
                           </div>
                           <div className="display-notice-meta flex flex-col items-end gap-1 text-xs text-board-muted">
                             <span>{notice.sender_name || "College administration"}</span>

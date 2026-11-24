@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { DrawerContentScrollView } from "@react-navigation/drawer";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 const YEARS = [2, 3, 4];
 
-export default function BoardDrawerContent({ navigation, boards, state, student, onStudentLogout }) {
+export default function BoardDrawerContent({ navigation, boards, state, student, admin, onStudentLogout, onAdminLogout }) {
   const [selectedYear, setSelectedYear] = useState(student?.year || 2);
   const [yearOpen, setYearOpen] = useState(false);
-  const studentInitial = (student?.email || "S").charAt(0).toUpperCase();
+  const accountEmail = student?.email || admin?.email || "";
+  const accountName = student?.email || admin?.displayName || admin?.email || "Account";
+  const accountLabel = student ? `Year ${student.year}` : admin?.role || "Admin";
+  const accountInitial = accountName.charAt(0).toUpperCase();
 
   const handleLogout = async () => {
-    if (onStudentLogout) {
+    if (admin) {
+      await onAdminLogout?.();
+    } else {
       await onStudentLogout();
     }
   };
@@ -46,8 +51,8 @@ export default function BoardDrawerContent({ navigation, boards, state, student,
     <View style={styles.wrapper}>
       <DrawerContentScrollView style={styles.container}>
         <View style={styles.brand}>
-          <Text style={styles.icon}>SN</Text>
-          <Text style={styles.brandText}>SMART NOTICE BOARD</Text>
+          <Image source={require("../../assets/college-logo-small.png")} style={styles.brandLogo} resizeMode="contain" />
+          <Text style={styles.brandText}>Smart Notice Board</Text>
         </View>
 
         <View style={styles.yearSection}>
@@ -82,7 +87,7 @@ export default function BoardDrawerContent({ navigation, boards, state, student,
         <Text style={styles.heading}>Boards</Text>
         {boardList.map((board) => (
           <View key={board.board_id} style={styles.group}>
-            <TouchableOpacity style={styles.boardItem} onPress={() => goToBoard(board.board_id)}>
+            <TouchableOpacity style={[styles.boardItem, activeBoardId === board.board_id && styles.boardItemActive]} onPress={() => goToBoard(board.board_id)}>
               <Text style={styles.boardText}>{board.name || board.board_id}</Text>
               <Text style={styles.boardMeta}>{board.board_id}</Text>
             </TouchableOpacity>
@@ -90,19 +95,24 @@ export default function BoardDrawerContent({ navigation, boards, state, student,
         ))}
       </DrawerContentScrollView>
 
-      {student ? (
+      {student || admin ? (
         <View style={styles.footer}>
           <View style={styles.studentCard}>
             <View style={styles.studentAvatar}>
-              <Text style={styles.studentAvatarText}>{studentInitial}</Text>
+              <Text style={styles.studentAvatarText}>{accountInitial}</Text>
             </View>
             <View style={styles.studentInfo}>
-              <Text style={styles.studentEmail}>{student.email}</Text>
-              <Text style={styles.studentMeta}>Year {student.year}</Text>
+              <Text style={styles.studentEmail}>{accountName}</Text>
+              <Text style={styles.studentMeta}>{accountLabel}{accountEmail && accountName !== accountEmail ? ` · ${accountEmail}` : ""}</Text>
             </View>
           </View>
+          {admin ? (
+            <TouchableOpacity style={styles.backToAdminButton} onPress={() => navigation.getParent()?.navigate("Home")}>
+              <Text style={styles.backToAdminText}>Back to admin</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-            <Text style={styles.logoutButtonText}>Logout</Text>
+            <Text style={styles.logoutButtonText}>Sign out</Text>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -113,10 +123,10 @@ export default function BoardDrawerContent({ navigation, boards, state, student,
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: "#020617",
+    backgroundColor: "#ffffff",
   },
   container: {
-    backgroundColor: "#020617",
+    backgroundColor: "#ffffff",
     flex: 1,
   },
   brand: {
@@ -127,26 +137,21 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#1e293b",
-    backgroundColor: "#0f172a",
+    borderBottomColor: "#dce4df",
+    backgroundColor: "#f5f2ea",
   },
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "#22d3ee",
-    textAlign: "center",
-    textAlignVertical: "center",
-    fontSize: 20,
+  brandLogo: {
+    width: 42,
+    height: 42,
   },
   brandText: {
-    color: "#e2e8f0",
+    color: "#24483d",
     fontWeight: "900",
-    letterSpacing: 1,
     flex: 1,
+    fontSize: 15,
   },
   heading: {
-    color: "#94a3b8",
+    color: "#64736b",
     fontSize: 16,
     fontWeight: "800",
     paddingHorizontal: 16,
@@ -160,16 +165,16 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   yearTitle: {
-    color: "#cbd5e1",
+    color: "#52645a",
     fontSize: 13,
     fontWeight: "700",
     marginBottom: 10,
   },
   yearSelector: {
     borderWidth: 1,
-    borderColor: "#1e293b",
-    borderRadius: 12,
-    backgroundColor: "#0f172a",
+    borderColor: "#dce4df",
+    borderRadius: 10,
+    backgroundColor: "#f8faf8",
     paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: "row",
@@ -177,18 +182,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   yearSelectorLabel: {
-    color: "#94a3b8",
+    color: "#718078",
     fontWeight: "700",
     textTransform: "uppercase",
     fontSize: 12,
   },
   yearSelectorValue: {
-    color: "#f8fafc",
+    color: "#24483d",
     fontWeight: "800",
     marginTop: 2,
   },
   yearSelectorChevron: {
-    color: "#22d3ee",
+    color: "#147a5a",
     fontWeight: "900",
     fontSize: 18,
   },
@@ -198,52 +203,57 @@ const styles = StyleSheet.create({
   },
   yearOption: {
     borderWidth: 1,
-    borderColor: "#334155",
-    backgroundColor: "#020617",
-    borderRadius: 10,
+    borderColor: "#dce4df",
+    backgroundColor: "#ffffff",
+    borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   yearOptionActive: {
-    backgroundColor: "#22d3ee",
-    borderColor: "#22d3ee",
+    backgroundColor: "#e8f2ed",
+    borderColor: "#4f9d87",
   },
   yearOptionText: {
-    color: "#cbd5e1",
+    color: "#52645a",
     fontWeight: "700",
     fontSize: 12,
   },
   yearOptionTextActive: {
-    color: "#020617",
+    color: "#155c45",
   },
   yearOptionMeta: {
-    color: "#64748b",
+    color: "#718078",
     fontSize: 11,
     marginTop: 4,
   },
   yearOptionMetaActive: {
-    color: "#0f172a",
+    color: "#155c45",
     fontWeight: "700",
   },
   group: {
     marginHorizontal: 12,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: "#1e293b",
-    borderRadius: 12,
-    backgroundColor: "#0f172a",
+    borderColor: "#dce4df",
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
     padding: 10,
   },
   boardItem: {
     paddingVertical: 6,
   },
+  boardItemActive: {
+    borderLeftWidth: 3,
+    borderLeftColor: "#147a5a",
+    paddingLeft: 9,
+  },
   boardText: {
-    color: "#f8fafc",
+    color: "#24483d",
     fontSize: 15,
     fontWeight: "800",
   },
   boardMeta: {
-    color: "#64748b",
+    color: "#718078",
     fontSize: 12,
     marginTop: 2,
   },
@@ -252,7 +262,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#1e293b",
+    borderTopColor: "#dce4df",
     paddingTop: 12,
   },
   studentCard: {
@@ -265,12 +275,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: "#22d3ee",
+    backgroundColor: "#e8f2ed",
     alignItems: "center",
     justifyContent: "center",
   },
   studentAvatarText: {
-    color: "#020617",
+    color: "#155c45",
     fontWeight: "900",
     fontSize: 16,
   },
@@ -278,25 +288,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   studentEmail: {
-    color: "#f8fafc",
+    color: "#24483d",
     fontWeight: "800",
     fontSize: 13,
   },
   studentMeta: {
-    color: "#94a3b8",
+    color: "#718078",
     fontSize: 12,
     marginTop: 2,
   },
   logoutButton: {
     borderWidth: 1,
-    borderColor: "#1e293b",
-    borderRadius: 10,
-    backgroundColor: "#020617",
+    borderColor: "#d3ddd7",
+    borderRadius: 8,
+    backgroundColor: "#ffffff",
     paddingVertical: 10,
     alignItems: "center",
   },
   logoutButtonText: {
-    color: "#f8fafc",
+    color: "#24483d",
+    fontWeight: "800",
+    fontSize: 14,
+  },
+  backToAdminButton: {
+    borderRadius: 8,
+    backgroundColor: "#147a5a",
+    paddingVertical: 10,
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  backToAdminText: {
+    color: "#ffffff",
     fontWeight: "800",
     fontSize: 14,
   },
