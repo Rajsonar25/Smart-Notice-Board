@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Linking, Modal, Pressable, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Linking, Modal, Platform, Pressable, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
+import * as Sharing from "expo-sharing";
 import { fetchDisplayState, fetchSensorSnapshot, registerBoard, sendBoardHeartbeat } from "../api";
 import { filterActiveNotices } from "../utils/notices";
 
@@ -212,6 +213,67 @@ export default function NoticeBoardScreen({ route, navigation }) {
     }
   }, []);
 
+  const downloadAttachment = useCallback(async (attachment) => {
+    if (!attachment.url || downloading) return;
+
+    let temporaryUri;
+    try {
+      setDownloading(true);
+      const fileName = String(attachment.name || "notice-attachment")
+        .replace(/[\\/:*?"<>|]/g, "_")
+        .trim() || "notice-attachment";
+      const mimeType = attachment.mimeType || "application/octet-stream";
+      const cacheDirectory = FileSystem.cacheDirectory;
+      if (!cacheDirectory) throw new Error("The device does not have a writable download location.");
+
+      temporaryUri = `${cacheDirectory}notice-${Date.now()}-${fileName}`;
+      const download = await FileSystem.downloadAsync(attachment.url, temporaryUri);
+      if (download.status < 200 || download.status >= 300) {
+        throw new Error("The file server did not return a downloadable file.");
+      }
+
+      if (Platform.OS === "android") {
+        const downloadsUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot("Download");
+        const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(downloadsUri);
+        if (!permissions.granted) {
+          Alert.alert("Download canceled", "No file was saved.");
+          return;
+        }
+
+        const extensionIndex = fileName.lastIndexOf(".");
+        const nameWithoutExtension = extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName;
+        const destinationUri = await FileSystem.StorageAccessFramework.createFileAsync(
+          permissions.directoryUri,
+          nameWithoutExtension,
+          mimeType,
+        );
+        const contents = await FileSystem.readAsStringAsync(download.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        await FileSystem.StorageAccessFramework.writeAsStringAsync(destinationUri, contents, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        Alert.alert("Download complete", `${fileName} was saved to the selected folder.`);
+      } else {
+        await Sharing.shareAsync(download.uri, {
+          dialogTitle: "Save attachment",
+          mimeType,
+        });
+      }
+    } catch (downloadError) {
+      Alert.alert("Download failed", downloadError?.message || "Unable to download attachment.");
+    } finally {
+      setDownloading(false);
+      if (temporaryUri) {
+        try {
+          await FileSystem.deleteAsync(temporaryUri, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn("Unable to remove temporary attachment download.", cleanupError);
+        }
+      }
+    }
+  }, [downloading]);
+
   const closeImageViewer = useCallback(() => {
     setViewerVisible(false);
     setViewerImage(null);
@@ -326,14 +388,24 @@ export default function NoticeBoardScreen({ route, navigation }) {
                   />
                 </Pressable>
               ) : (
-                <TouchableOpacity
-                  key={attachmentKey}
-                  style={styles.attachmentLink}
-                  onPress={() => openAttachment(attachment)}
-                >
+                <View key={attachmentKey} style={styles.attachmentLink}>
                   <Text style={styles.attachmentName} numberOfLines={1}>{attachment.name || "Open attachment"}</Text>
-                  <Text style={styles.attachmentAction}>Open / download</Text>
-                </TouchableOpacity>
+                  <View style={styles.attachmentActions}>
+                    <TouchableOpacity
+                      style={styles.attachmentActionButton}
+                      onPress={() => openAttachment(attachment)}
+                    >
+                      <Text style={styles.attachmentAction}>Open</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.attachmentActionButton}
+                      onPress={() => downloadAttachment(attachment)}
+                      disabled={downloading}
+                    >
+                      <Text style={styles.attachmentAction}>{downloading ? "Saving..." : "Download"}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               );
             })}
             <View style={styles.metaRow}>
@@ -560,6 +632,15 @@ const styles = StyleSheet.create({
     borderColor: "#c8ded3",
     borderRadius: 8,
     backgroundColor: "#ffffff",
+  },
+  attachmentActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  attachmentActionButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 6,
   },
   attachmentName: {
     flex: 1,
