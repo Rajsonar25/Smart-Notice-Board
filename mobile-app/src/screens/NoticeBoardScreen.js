@@ -321,6 +321,13 @@ export default function NoticeBoardScreen({ route, navigation }) {
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.topBar}>
+          <Image source={require("../../assets/college-logo-small.png")} style={styles.brandLogo} resizeMode="contain" />
+          <View style={styles.topBarText}>
+            <Text style={styles.kicker}>Currently viewing</Text>
+            <Text style={styles.heading} numberOfLines={1}>Board {boardId}</Text>
+            <Text style={styles.lockup}>SMART NOTICE BOARD</Text>
+          </View>
+          <Text style={[styles.status, connected ? styles.live : styles.offline]}>{connected ? "LIVE" : "OFFLINE"}</Text>
           <TouchableOpacity
             style={styles.menuButton}
             onPress={() => navigation?.openDrawer?.()}
@@ -332,14 +339,7 @@ export default function NoticeBoardScreen({ route, navigation }) {
               <View style={styles.menuLine} />
             </View>
           </TouchableOpacity>
-          <View style={styles.topBarText}>
-            <Text style={styles.kicker}>Currently viewing</Text>
-            <Text style={styles.heading}>Board {boardId}</Text>
-          </View>
-          <Image source={require("../../assets/college-logo-small.png")} style={styles.brandLogo} resizeMode="contain" />
-          <Text style={[styles.status, connected ? styles.live : styles.offline]}>{connected ? "LIVE" : "OFFLINE"}</Text>
         </View>
-        <Text style={styles.lockup}>SMART NOTICE BOARD</Text>
       </View>
 
       <View style={styles.highlightBar}>
@@ -485,7 +485,9 @@ const styles = StyleSheet.create({
   },
   topBarText: {
     flex: 1,
-    alignItems: "center",
+    minWidth: 0,
+    alignItems: "flex-start",
+    justifyContent: "center",
   },
   brandLogo: {
     width: 42,
@@ -780,10 +782,10 @@ const styles = StyleSheet.create({
   },
   lockup: {
     color: "#147a5a",
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 2,
-    textAlign: "center",
+    letterSpacing: 1.2,
+    marginTop: 1,
     marginTop: 8,
   },
   highlightSource: {

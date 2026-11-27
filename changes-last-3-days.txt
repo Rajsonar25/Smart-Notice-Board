@@ -1,0 +1,23 @@
+Smart Notice Board - Changes from November 23-25, 2026
+
+Mobile app
+- Updated app branding to use the supplied college logo asset.
+- Fixed notice images so their full aspect ratio is visible; notice cards grow in height instead of cropping the image.
+- Replaced the Text/Image notice type choices in both admin interfaces with multiple file attachments, including images and common document formats.
+- Added attachment Open and Download actions on mobile. Open uses the device's browser/viewer; Download saves a copy on Android or opens the iOS share sheet.
+- Made student sign-in persist across app restarts and clear the saved student profile on sign-out.
+- Improved the mobile notice board with live board status, sensor readings, deadline countdowns, and emergency notice display.
+- Rearranged the notice screen header: college logo on the left, board details in a vertically aligned text block, then LIVE status and the menu on the right.
+- Continued running the development app over USB debugging with Metro for on-device checks.
+- Built a standalone Android release APK that does not require Metro.
+
+Web admin and display
+- Added attachment upload and management for notices; published images display inline and other attachments can be opened or downloaded.
+- Moved the notice-year selector from the bottom bar into the existing top-right display menu.
+- Added display-board navigation and an Admin login shortcut to the display menu, with board status indicators.
+- Confirmed that non-admin Google OAuth and email/password sign-ins submit an approval request to the superadmin and show the user a pending/already-requested message.
+
+Validation and setup notes
+- The web production build and Android JavaScript bundle export passed.
+- The standalone APK was built and its signature verified. It uses the project's Android debug signing key, so it is suitable for direct APK sharing but not Google Play publishing.
+- Apply admin-web/supabase/migrations/008_notice_attachments.sql to the Supabase project before using the attachment upload feature.
