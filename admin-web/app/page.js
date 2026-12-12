@@ -27,6 +27,18 @@ function cppString(value) {
     .replace(/\t/g, "\\t")}"`;
 }
 
+function populateFirmwareTemplate(template, settings) {
+  let sketch = template;
+  for (const [name, value] of Object.entries(settings)) {
+    const placeholder = `"__${name}__"`;
+    if (!sketch.includes(placeholder)) {
+      throw new Error(`The firmware template is missing the ${name} placeholder.`);
+    }
+    sketch = sketch.replace(placeholder, cppString(value));
+  }
+  return sketch;
+}
+
 function getWifiValidationError(ssid, password) {
   const ssidBytes = new TextEncoder().encode(ssid).length;
   const passwordBytes = new TextEncoder().encode(password).length;
@@ -177,6 +189,7 @@ export default function HomePage() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [setupSaving, setSetupSaving] = useState(false);
   const [setupDeviceKey, setSetupDeviceKey] = useState(null);
+  const [firmwareTemplate, setFirmwareTemplate] = useState("");
   const [wifiEditorDeviceId, setWifiEditorDeviceId] = useState("");
   const [wifiEditorForm, setWifiEditorForm] = useState({ ssid: "", password: "" });
   const [editingBoardId, setEditingBoardId] = useState("");
@@ -582,11 +595,14 @@ export default function HomePage() {
 
     loadBoards(accessToken).catch((loadError) => showError(loadError.message));
     loadManagedDevices(accessToken).catch((loadError) => showError(loadError.message));
+    callApi("/api/setup/firmware-template", "GET", undefined, accessToken)
+      .then((result) => setFirmwareTemplate(result.template))
+      .catch((loadError) => showError(loadError.message));
     const interval = setInterval(() => {
       loadManagedDevices(accessToken).catch(() => {});
     }, 10000);
     return () => clearInterval(interval);
-  }, [profile, accessToken, activeTab, loadBoards, loadManagedDevices]);
+  }, [profile, accessToken, activeTab, callApi, loadBoards, loadManagedDevices]);
 
   async function createDisplayBoard(event) {
     event.preventDefault();
@@ -658,6 +674,7 @@ export default function HomePage() {
         backendUrl: window.location.origin,
         wifiSsid: deviceSetupForm.wifiSsid,
         wifiPassword: deviceSetupForm.wifiPassword,
+        requiresWifiCredentials: false,
       });
       setDeviceSetupForm({ deviceId: "", name: "", boardId: "", wifiSsid: "", wifiPassword: "" });
       await loadManagedDevices(accessToken);
@@ -675,7 +692,14 @@ export default function HomePage() {
     }
     try {
       const result = await callApi(`/api/setup/iot-devices/${encodeURIComponent(deviceId)}`, "POST", {});
-      setSetupDeviceKey({ device: result.device, deviceKey: result.deviceKey, backendUrl: window.location.origin });
+      setSetupDeviceKey({
+        device: result.device,
+        deviceKey: result.deviceKey,
+        backendUrl: window.location.origin,
+        wifiSsid: "",
+        wifiPassword: "",
+        requiresWifiCredentials: true,
+      });
       await loadManagedDevices(accessToken);
       showSuccess("Device key rotated. Update and reflash this ESP32.");
     } catch (setupError) {
@@ -726,6 +750,40 @@ export default function HomePage() {
       showSuccess(`${label} copied.`);
     } catch {
       showError("Clipboard access is unavailable. Select and copy the value manually.");
+    }
+  }
+
+  async function copyCompleteFirmwareSketch() {
+    if (!setupDeviceKey || !firmwareTemplate) {
+      showError("The firmware template is still loading. Try again shortly.");
+      return;
+    }
+
+    const wifiError = getWifiValidationError(setupDeviceKey.wifiSsid || "", setupDeviceKey.wifiPassword || "");
+    if (wifiError) {
+      showError(wifiError);
+      return;
+    }
+
+    let sketch;
+    try {
+      sketch = populateFirmwareTemplate(firmwareTemplate, {
+        DEVICE_ID: setupDeviceKey.device.device_id,
+        BACKEND_URL: setupDeviceKey.backendUrl,
+        IOT_DEVICE_KEY: setupDeviceKey.deviceKey,
+        WIFI_SSID: setupDeviceKey.wifiSsid,
+        WIFI_PASSWORD: setupDeviceKey.wifiPassword,
+      });
+    } catch (copyError) {
+      showError(copyError.message || "Unable to prepare the firmware sketch.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(sketch);
+      showSuccess("Complete firmware sketch copied. Paste it into Arduino IDE and upload it to the ESP32.");
+    } catch {
+      showError("Clipboard access is unavailable. Allow clipboard access and try again.");
     }
   }
 
@@ -1454,10 +1512,20 @@ export default function HomePage() {
                     <div>
                       <p className="font-semibold text-amber-950">Save this device key now</p>
                       <p className="mt-1 text-sm text-amber-900">It is shown only once. If it is lost, rotate it here and update the firmware.</p>
+                      <p className="mt-1 text-xs text-amber-900">Copy the complete sketch, paste it into a new Arduino IDE sketch, then select your board and port to upload.</p>
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap gap-2">
                       <button
                         type="button"
+                        onClick={copyCompleteFirmwareSketch}
+                        disabled={!firmwareTemplate}
+                        className="admin-setup-primary rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:cursor-wait disabled:opacity-50"
+                      >
+                        Copy entire firmware sketch
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(getWifiValidationError(setupDeviceKey.wifiSsid || "", setupDeviceKey.wifiPassword || ""))}
                         onClick={() => {
                           const firmwareConfig = [
                             `const char* DEVICE_ID = ${cppString(setupDeviceKey.device.device_id)};`,
@@ -1470,7 +1538,7 @@ export default function HomePage() {
                           ].join("\n");
                           copySetupValue(firmwareConfig, "Firmware settings");
                         }}
-                        className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                        className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Copy firmware settings
                       </button>
@@ -1483,6 +1551,32 @@ export default function HomePage() {
                     </div>
                   </div>
                   <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-emerald-200">{`DEVICE_ID: ${setupDeviceKey.device.device_id}\nBACKEND_URL: ${setupDeviceKey.backendUrl}\nIOT_DEVICE_KEY: ${setupDeviceKey.deviceKey}`}</pre>
+                  {setupDeviceKey.requiresWifiCredentials ? (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <label className="text-sm font-medium text-amber-950">
+                        Wi-Fi name (SSID)
+                        <input
+                          required
+                          maxLength={32}
+                          value={setupDeviceKey.wifiSsid}
+                          onChange={(event) => setSetupDeviceKey((current) => ({ ...current, wifiSsid: event.target.value }))}
+                          className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900"
+                        />
+                      </label>
+                      <label className="text-sm font-medium text-amber-950">
+                        Wi-Fi password
+                        <input
+                          type="password"
+                          maxLength={63}
+                          autoComplete="new-password"
+                          value={setupDeviceKey.wifiPassword}
+                          onChange={(event) => setSetupDeviceKey((current) => ({ ...current, wifiPassword: event.target.value }))}
+                          placeholder="Leave blank for an open network"
+                          className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900"
+                        />
+                      </label>
+                    </div>
+                  ) : null}
                   {typeof setupDeviceKey.wifiSsid === "string" ? (
                     <details className="mt-3 text-sm text-amber-950">
                       <summary className="cursor-pointer font-semibold">View copied firmware config (includes Wi-Fi password)</summary>
@@ -1496,6 +1590,7 @@ export default function HomePage() {
                     </details>
                   ) : null}
                   <p className="mt-2 text-xs text-amber-900">Wi-Fi details are held only in this browser until dismissed or you log out. The firmware must be reflashed to apply them.</p>
+                  <p className="mt-1 text-xs text-amber-900">The complete sketch includes the device key and Wi-Fi password. Paste it only into a trusted computer and do not share or commit it.</p>
                 </div>
               ) : null}
 

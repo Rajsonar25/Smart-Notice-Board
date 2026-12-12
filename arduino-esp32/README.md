@@ -20,25 +20,21 @@ Install these from Arduino IDE:
 
 ## First setup steps
 
-1. Open Arduino IDE.
-2. Install the ESP32 board package if needed.
-3. Select **Tools > Board > ESP32 Dev Module** or your exact ESP32 board.
-4. Select the correct **Tools > Port** for your ESP32.
-5. Open [SmartNoticeBoardESP32.ino](SmartNoticeBoardESP32.ino).
-6. Edit these values at the top:
-   - `WIFI_SSID`
-   - `WIFI_PASSWORD`
-   - `BACKEND_URL` → Use your **deployed backend URL** (e.g., `https://your-app.azurewebsites.net`)
-   - `IOT_DEVICE_KEY` → Copy from your deployed backend's environment
-   - `DEVICE_ID` if needed
-   - any pin numbers if your wiring is different
-7. **Important:** `BACKEND_URL` must be:
+1. In the dashboard's **Setup** tab, register the ESP32 and enter the Wi-Fi network name and password it will use.
+2. Select **Copy entire firmware sketch**. This creates a device-specific sketch with the device ID, backend URL, unique device key, and Wi-Fi credentials filled in.
+3. Open Arduino IDE and paste the copied sketch into a new sketch. Do not upload the repository template with its unfilled placeholders.
+4. Install the ESP32 board package and the libraries listed above if needed.
+5. Select **Tools > Board > ESP32 Dev Module** or your exact ESP32 board.
+6. Connect the ESP32, then select its **Tools > Port**.
+7. Verify `BACKEND_URL` uses:
    - Your deployed domain (recommended) → works from anywhere
    - OR your laptop IP (local testing only) → e.g., `http://192.168.1.50:3000`
    - ❌ NOT `localhost` (ESP32 cannot reach the loopback address)
 8. Upload the sketch to the ESP32.
 9. Open Serial Monitor at 115200 baud.
 10. Press the reset button and watch the messages.
+
+The copied sketch contains the Wi-Fi password and unique device key. Use a trusted computer and do not share or commit that sketch. If editing the repository template manually instead, replace all five `__...__` settings at its top before compiling.
 
 ## Important wiring rules
 

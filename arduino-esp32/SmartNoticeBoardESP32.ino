@@ -9,14 +9,14 @@
 // ----------------------------
 // User settings
 // ----------------------------
-const char* DEVICE_ID = "esp32-node-01";
+const char* DEVICE_ID = "__DEVICE_ID__";
 // Use your DEPLOYED backend URL (e.g., https://your-app.azurewebsites.net)
 // OR laptop IP for local testing (e.g., http://192.168.1.50:3000)
-const char* BACKEND_URL = "https://smart-notice-board-kohl.vercel.app/";
-const char* IOT_DEVICE_KEY = "smartnoticeboardkey";
+const char* BACKEND_URL = "__BACKEND_URL__";
+const char* IOT_DEVICE_KEY = "__IOT_DEVICE_KEY__";
 
-const char* WIFI_SSID = "hello";
-const char* WIFI_PASSWORD = "12345678";
+const char* WIFI_SSID = "__WIFI_SSID__";
+const char* WIFI_PASSWORD = "__WIFI_PASSWORD__";
 const unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000;
 const unsigned long REQUEST_TIMEOUT_MS = 5000;
 

@@ -75,7 +75,7 @@ D) Admin approval flow
 E) Adding a new screen or ESP32
 1. The superadmin creates a screen in the Setup tab and opens its generated display URL on the screen.
 2. The superadmin registers an ESP32, optionally linking it to the screen.
-3. The dashboard generates a one-time device key and provides firmware settings to copy.
+3. The dashboard generates a one-time device key and copies the full firmware sketch with that key and locally entered Wi-Fi credentials filled in.
 4. The key is stored as a hash; the ESP32 sends the original key in `x-device-key`.
 5. Once its first heartbeat arrives, the device appears online in the dashboard.
 
