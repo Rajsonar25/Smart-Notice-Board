@@ -32,3 +32,7 @@ This folder contains detailed, viva-ready documentation for each part of the pro
 - Buzzer: sensors/buzzer.md
 - Screen relay: sensors/relay.md
 - Power and safety notes: sensors/power-safety.md
+
+## Superadmin device setup
+
+Use the web dashboard's **Setup** tab to register a notice-board screen or an ESP32 sensor device. Screen setup creates the board and its display URL. ESP32 setup generates a unique key; the key is shown once, can be rotated if needed, and can be disabled from the dashboard. Apply migration `009_managed_iot_devices.sql` before using this workflow. The Wi-Fi network and password remain configured directly on the ESP32.

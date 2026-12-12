@@ -52,8 +52,9 @@ Open:
 4) Run the seed SQL to create the superadmin profile.
 5) Run [admin-web/supabase/migrations/007_admin_approval_requests.sql](admin-web/supabase/migrations/007_admin_approval_requests.sql).
 6) Run [admin-web/supabase/migrations/008_notice_attachments.sql](admin-web/supabase/migrations/008_notice_attachments.sql) to add the public notice-attachment bucket.
-7) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
-8) Restart `admin-web`, then sign in.
+7) Run [admin-web/supabase/migrations/009_managed_iot_devices.sql](admin-web/supabase/migrations/009_managed_iot_devices.sql) to enable superadmin-managed, per-device ESP32 keys.
+8) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
+9) Restart `admin-web`, then sign in.
 
 ### Admin approval workflow
 
@@ -76,6 +77,12 @@ The `BREVO_FROM_EMAIL` address must be verified in Brevo under **Senders & IP**.
 4. Ensure the superadmin email already has a profile with role `admin` so the superadmin can log in.
 5. Restart `admin-web` after changing environment variables.
 
+### Device and screen setup
+
+The configured superadmin can use the dashboard's **Setup** tab to add display screens and register ESP32 devices. Screen setup creates a board entry and provides its display link. ESP32 setup creates a unique key that is displayed only once; the dashboard can rotate or disable that key later. Copy the generated `DEVICE_ID`, `BACKEND_URL`, and `IOT_DEVICE_KEY` values into the firmware before uploading it. Wi-Fi credentials must still be configured on the ESP32 itself and are never entered into the dashboard.
+
+Existing ESP32s can continue to use `IOT_DEVICE_KEY` during migration. Newly registered devices authenticate with their own key after migration `009` is applied.
+
 The applicant's Auth account is created automatically when the request is submitted. Until approval, the account cannot enter the admin dashboard. After approval, the applicant signs in using the email and password they submitted.
 
 ## Hardware (ESP32 firmware)
@@ -87,7 +94,7 @@ Setup steps are documented in [arduino-esp32/README.md](arduino-esp32/README.md)
 Key values to set in the sketch:
 - `WIFI_SSID`, `WIFI_PASSWORD`
 - `BACKEND_URL` (use deployed URL or your laptop IP)
-- `IOT_DEVICE_KEY` (must match `admin-web/.env.local`)
+- `IOT_DEVICE_KEY` (shared legacy key; new device keys are generated in the dashboard)
 - `DEVICE_ID`
 
 ## Main flows
@@ -113,6 +120,9 @@ Key values to set in the sketch:
 - `GET /api/boards` - list board status (admin/teacher)
 - `POST /api/boards/register` - display registration
 - `POST /api/boards/heartbeat` - display heartbeat
+- `/api/setup/boards` - superadmin-only display screen setup
+- `PATCH /api/setup/boards/:boardId` - update screen name and location
+- `/api/setup/iot-devices` - superadmin-only ESP32 registration and key management
 - `GET /api/iot/status` - device status (admin/teacher or device key)
 - `POST /api/iot/heartbeat` - device heartbeat
 - `POST /api/iot/fire-event` - fire event trigger
@@ -137,4 +147,4 @@ Notices can include up to 10 public attachments, each up to 10 MB. Supported for
 
 - Use `.env.local` for real local values.
 - `NEXT_PUBLIC_BACKEND_URL` is used by the admin UI to call API routes.
-- `IOT_DEVICE_KEY` is required if you want devices to authenticate.
+- `IOT_DEVICE_KEY` is the shared key for legacy devices; new registered devices use generated per-device keys.

@@ -1,0 +1,49 @@
+import { NextResponse } from "next/server";
+import { requireSuperadmin } from "../../../../lib/server/auth";
+import { supabaseAdmin } from "../../../../lib/server/supabase";
+
+const BOARD_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+
+export async function POST(request) {
+  const auth = await requireSuperadmin(request);
+  if (auth.error) return auth.error;
+
+  const body = await request.json().catch(() => null);
+  const boardId = typeof body?.boardId === "string" ? body.boardId.trim().toLowerCase() : "";
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const location = typeof body?.location === "string" ? body.location.trim() : "";
+
+  if (!BOARD_ID_PATTERN.test(boardId)) {
+    return NextResponse.json(
+      { error: "Board ID must start with a letter or number and contain only letters, numbers, hyphens, or underscores." },
+      { status: 400 }
+    );
+  }
+  if (!name || name.length > 100) {
+    return NextResponse.json({ error: "Board name is required and must be 100 characters or fewer." }, { status: 400 });
+  }
+  if (location.length > 160) {
+    return NextResponse.json({ error: "Location must be 160 characters or fewer." }, { status: 400 });
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("boards")
+    .insert({
+      board_id: boardId,
+      name,
+      location: location || null,
+      status: "offline",
+      metadata: { onboarded_by: auth.user.id },
+    })
+    .select("board_id,name,location,status,last_seen,metadata")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      return NextResponse.json({ error: "That board ID is already in use." }, { status: 409 });
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ board: data }, { status: 201 });
+}

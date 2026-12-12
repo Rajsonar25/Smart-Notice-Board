@@ -39,3 +39,22 @@ export async function requireRole(userId, allowedRoles = []) {
 
   return { role: data.role };
 }
+
+export async function requireSuperadmin(request) {
+  const auth = await getAuthenticatedUser(request);
+  if (auth.error) {
+    return auth;
+  }
+
+  const configuredEmail = process.env.SUPERADMIN_EMAIL?.trim().toLowerCase();
+  if (!configuredEmail || auth.user.email?.toLowerCase() !== configuredEmail) {
+    return { error: NextResponse.json({ error: "Superadmin access required" }, { status: 403 }) };
+  }
+
+  const roleCheck = await requireRole(auth.user.id, ["admin"]);
+  if (roleCheck.error) {
+    return roleCheck;
+  }
+
+  return auth;
+}

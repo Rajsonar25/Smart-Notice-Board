@@ -12,7 +12,7 @@ arduino-esp32/SmartNoticeBoardESP32.ino
 
 - DEVICE_ID: unique device name
 - BACKEND_URL: server base URL
-- IOT_DEVICE_KEY: must match backend env
+- IOT_DEVICE_KEY: unique key from the superadmin Setup tab (or shared legacy environment key during migration)
 - WIFI_SSID / WIFI_PASSWORD
 
 ### Sensor thresholds
@@ -65,3 +65,9 @@ arduino-esp32/SmartNoticeBoardESP32.ino
 - Why debounce? Avoid false triggers due to noisy sensors.
 - Why auto-clear? Avoid stuck emergency state after conditions are safe.
 - Why send both heartbeat and fire events? Heartbeat is continuous telemetry; fire event is a single emergency trigger.
+
+## Superadmin onboarding
+
+The web dashboard's **Setup** tab can register an ESP32 and generate a unique device key. Copy the generated `DEVICE_ID`, `BACKEND_URL`, and `IOT_DEVICE_KEY` values into this sketch before uploading. The key is shown only once; rotate it from the dashboard if it is lost. Configure Wi-Fi directly on the ESP32 and do not enter Wi-Fi credentials in the dashboard.
+
+Apply database migration `009_managed_iot_devices.sql` before onboarding devices. Existing devices can continue using the shared `IOT_DEVICE_KEY` while their firmware is migrated.

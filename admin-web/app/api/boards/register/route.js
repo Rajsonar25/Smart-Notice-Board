@@ -18,7 +18,7 @@ export async function POST(request) {
 
   const { data: previousBoard } = await supabaseAdmin
     .from("boards")
-    .select("board_id,status,last_seen")
+    .select("board_id,name,location,status,last_seen")
     .eq("board_id", boardId)
     .maybeSingle();
 
@@ -27,8 +27,8 @@ export async function POST(request) {
     .upsert(
       {
         board_id: boardId,
-        name: name || boardId,
-        location: location || null,
+        name: previousBoard?.name || name || boardId,
+        location: previousBoard?.location || location || null,
         status: "online",
         last_seen: nowIso,
         metadata,

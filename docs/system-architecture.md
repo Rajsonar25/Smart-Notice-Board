@@ -11,6 +11,7 @@ A web-controlled smart notice board that publishes notices and shows emergency a
 - Uses Supabase for authentication and data storage.
 - Supports email/password and Google sign-in.
 - Shows a superadmin-only approval queue for new admin access.
+- Provides a superadmin-only Setup tab to create display boards and manage ESP32 device keys.
 - Displays success and failure toasts with server-provided details.
 - Calls internal API routes for all actions.
 
@@ -27,14 +28,20 @@ A web-controlled smart notice board that publishes notices and shows emergency a
 4) Database (Supabase)
 - Stores profiles, admin approval requests, notices, alerts, boards, IoT status, fire logs, and notifications.
 
-6) Brevo
+5) Brevo
 - Sends transactional approval emails to the configured superadmin.
 
-5) ESP32 firmware (Arduino)
+6) ESP32 firmware (Arduino)
 - Reads sensors (DHT11, MQ2, HC-SR04).
 - Posts heartbeat data every 1s.
 - Triggers fire events on detection.
 - Controls buzzer and screen relay.
+
+7) Superadmin device setup
+- Creates display-board records and provides the corresponding display URL.
+- Registers ESP32 devices, optionally associates them with a board, and generates unique device keys.
+- Stores only device-key hashes; the superadmin can rotate or disable keys.
+- Leaves Wi-Fi credentials on the device rather than collecting them in the web dashboard.
 
 ## High-level data flow
 
@@ -64,6 +71,13 @@ D) Admin approval flow
 4. The superadmin reviews the request in the Admin Requests tab.
 5. Approval creates the user's admin profile.
 6. The user signs in again and can access the dashboard.
+
+E) Adding a new screen or ESP32
+1. The superadmin creates a screen in the Setup tab and opens its generated display URL on the screen.
+2. The superadmin registers an ESP32, optionally linking it to the screen.
+3. The dashboard generates a one-time device key and provides firmware settings to copy.
+4. The key is stored as a hash; the ESP32 sends the original key in `x-device-key`.
+5. Once its first heartbeat arrives, the device appears online in the dashboard.
 
 ## Why these choices (short answers)
 

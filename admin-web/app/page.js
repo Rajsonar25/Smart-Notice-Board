@@ -143,6 +143,7 @@ export default function HomePage() {
   const [accessToken, setAccessToken] = useState("");
   const [notices, setNotices] = useState([]);
   const [boards, setBoards] = useState([]);
+  const [managedDevices, setManagedDevices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [activeAlert, setActiveAlert] = useState(null);
   const [alertMode, setAlertMode] = useState("normal");
@@ -152,6 +153,12 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState("notices");
   const [adminRequests, setAdminRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
+  const [setupSaving, setSetupSaving] = useState(false);
+  const [setupDeviceKey, setSetupDeviceKey] = useState(null);
+  const [editingBoardId, setEditingBoardId] = useState("");
+  const [boardEditForm, setBoardEditForm] = useState({ name: "", location: "" });
+  const [screenSetupForm, setScreenSetupForm] = useState({ boardId: "", name: "", location: "" });
+  const [deviceSetupForm, setDeviceSetupForm] = useState({ deviceId: "", name: "", boardId: "" });
   const [editingId, setEditingId] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -353,6 +360,11 @@ export default function HomePage() {
     [callApi]
   );
 
+  const loadManagedDevices = useCallback(async (token) => {
+    const payload = await callApi("/api/setup/iot-devices", "GET", undefined, token);
+    setManagedDevices(payload.devices || []);
+  }, [callApi]);
+
   const loadNotifications = useCallback(
     async (token) => {
       setRefreshing(prev => ({ ...prev, notifications: true }));
@@ -538,6 +550,103 @@ export default function HomePage() {
 
     return () => clearInterval(interval);
   }, [profile, accessToken, activeTab, loadNotices]);
+
+  useEffect(() => {
+    if (!profile?.isSuperadmin || !accessToken || activeTab !== "setup") {
+      return;
+    }
+
+    loadBoards(accessToken).catch((loadError) => showError(loadError.message));
+    loadManagedDevices(accessToken).catch((loadError) => showError(loadError.message));
+    const interval = setInterval(() => {
+      loadManagedDevices(accessToken).catch(() => {});
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [profile, accessToken, activeTab, loadBoards, loadManagedDevices]);
+
+  async function createDisplayBoard(event) {
+    event.preventDefault();
+    setSetupSaving(true);
+    try {
+      await callApi("/api/setup/boards", "POST", screenSetupForm);
+      setScreenSetupForm({ boardId: "", name: "", location: "" });
+      await loadBoards(accessToken);
+      showSuccess("Screen added. Open its display link on the screen to bring it online.");
+    } catch (setupError) {
+      showError(setupError.message || "Unable to add screen.");
+    } finally {
+      setSetupSaving(false);
+    }
+  }
+
+  async function saveDisplayBoard(event) {
+    event.preventDefault();
+    setSetupSaving(true);
+    try {
+      await callApi(`/api/setup/boards/${encodeURIComponent(editingBoardId)}`, "PATCH", boardEditForm);
+      setEditingBoardId("");
+      await loadBoards(accessToken);
+      showSuccess("Screen details updated.");
+    } catch (setupError) {
+      showError(setupError.message || "Unable to update screen.");
+    } finally {
+      setSetupSaving(false);
+    }
+  }
+
+  async function registerManagedDevice(event) {
+    event.preventDefault();
+    setSetupSaving(true);
+    try {
+      const result = await callApi("/api/setup/iot-devices", "POST", deviceSetupForm);
+      setSetupDeviceKey({ device: result.device, deviceKey: result.deviceKey });
+      setDeviceSetupForm({ deviceId: "", name: "", boardId: "" });
+      await loadManagedDevices(accessToken);
+      showSuccess("ESP32 registered. Copy its key now; it cannot be viewed again.");
+    } catch (setupError) {
+      showError(setupError.message || "Unable to register ESP32.");
+    } finally {
+      setSetupSaving(false);
+    }
+  }
+
+  async function rotateManagedDeviceKey(deviceId) {
+    if (!window.confirm(`Rotate the key for ${deviceId}? The ESP32 will stop authenticating until you update and reflash its firmware.`)) {
+      return;
+    }
+    try {
+      const result = await callApi(`/api/setup/iot-devices/${encodeURIComponent(deviceId)}`, "POST", {});
+      setSetupDeviceKey({ device: result.device, deviceKey: result.deviceKey });
+      await loadManagedDevices(accessToken);
+      showSuccess("Device key rotated. Update and reflash this ESP32.");
+    } catch (setupError) {
+      showError(setupError.message || "Unable to rotate device key.");
+    }
+  }
+
+  async function setManagedDeviceActive(device, isActive) {
+    const message = isActive
+      ? `Reactivate ${device.device_id}?`
+      : `Disable ${device.device_id}? Its unique key will stop working immediately.`;
+    if (!window.confirm(message)) return;
+
+    try {
+      await callApi(`/api/setup/iot-devices/${encodeURIComponent(device.device_id)}`, "PATCH", { isActive });
+      await loadManagedDevices(accessToken);
+      showSuccess(isActive ? "ESP32 reactivated." : "ESP32 disabled.");
+    } catch (setupError) {
+      showError(setupError.message || "Unable to update ESP32.");
+    }
+  }
+
+  async function copySetupValue(value, label) {
+    try {
+      await navigator.clipboard.writeText(value);
+      showSuccess(`${label} copied.`);
+    } catch {
+      showError("Clipboard access is unavailable. Select and copy the value manually.");
+    }
+  }
 
   function handleAttachmentSelection(event) {
     const files = Array.from(event.target.files || []);
@@ -753,6 +862,8 @@ export default function HomePage() {
     resetForm();
     setActiveAlert(null);
     setAlertMode("normal");
+    setSetupDeviceKey(null);
+    setEditingBoardId("");
   }
 
   // ── Login screen ─────────────────────────────────────────────
@@ -1006,6 +1117,17 @@ export default function HomePage() {
           {profile.isSuperadmin ? (
             <button
               type="button"
+              onClick={() => setActiveTab("setup")}
+              className={`rounded-lg px-6 py-3 text-base font-semibold transition-all ${
+                activeTab === "setup" ? "bg-gray-200 text-black shadow-md" : "text-gray-500 hover:bg-gray-100 hover:text-black"
+              }`}
+            >
+              Setup
+            </button>
+          ) : null}
+          {profile.isSuperadmin ? (
+            <button
+              type="button"
               onClick={() => {
                 setActiveTab("admin-requests");
                 loadAdminRequests(accessToken);
@@ -1065,6 +1187,223 @@ export default function HomePage() {
               </div>
             )}
           </section>
+        ) : null}
+
+        {activeTab === "setup" && profile.isSuperadmin ? (
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-5">
+                <h2 className="text-xl font-bold text-slate-900">Add a notice-board screen</h2>
+                <p className="mt-1 text-sm text-slate-600">Give the screen a name and location. The display link is created automatically.</p>
+              </div>
+              <form onSubmit={createDisplayBoard} className="grid gap-4 md:grid-cols-4">
+                <label className="text-sm font-medium text-slate-700">
+                  Screen ID
+                  <input
+                    required
+                    pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}"
+                    title="Use letters, numbers, hyphens, or underscores."
+                    value={screenSetupForm.boardId}
+                    onChange={(event) => setScreenSetupForm((formValue) => ({ ...formValue, boardId: event.target.value }))}
+                    placeholder="library-board"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Screen name
+                  <input
+                    required
+                    maxLength={100}
+                    value={screenSetupForm.name}
+                    onChange={(event) => setScreenSetupForm((formValue) => ({ ...formValue, name: event.target.value }))}
+                    placeholder="Library Notice Board"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Location
+                  <input
+                    maxLength={160}
+                    value={screenSetupForm.location}
+                    onChange={(event) => setScreenSetupForm((formValue) => ({ ...formValue, location: event.target.value }))}
+                    placeholder="Library, ground floor"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <div className="flex items-end">
+                  <button type="submit" disabled={setupSaving} className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                    {setupSaving ? "Adding..." : "Add screen"}
+                  </button>
+                </div>
+              </form>
+
+              <div className="mt-6 border-t border-slate-100 pt-5">
+                <h3 className="mb-3 text-sm font-semibold text-slate-800">Registered screens</h3>
+                {!boards.length ? <p className="text-sm text-slate-500">No screens registered yet.</p> : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {boards.map((board) => {
+                      const displayPath = `/display/${encodeURIComponent(board.board_id)}`;
+                      const lastSeenMs = board.last_seen ? new Date(board.last_seen).getTime() : 0;
+                      const online = Boolean(lastSeenMs && Date.now() - lastSeenMs <= 60 * 1000);
+                      return (
+                        <div key={board.board_id} className="rounded-xl border border-slate-200 p-4">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900">{board.name || board.board_id}</p>
+                              <p className="text-sm text-slate-500">{board.location || "Location not set"} · {board.board_id}</p>
+                              <p className="mt-1 text-xs text-slate-500">{online ? "Online" : board.last_seen ? `Last seen ${getRelativeTime(board.last_seen)}` : "Awaiting first connection"}</p>
+                            </div>
+                            <div className="flex shrink-0 gap-2">
+                              <button type="button" onClick={() => copySetupValue(`${window.location.origin}${displayPath}`, "Display link")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Copy link</button>
+                              <a href={displayPath} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">Open</a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingBoardId(board.board_id);
+                                  setBoardEditForm({ name: board.name || "", location: board.location || "" });
+                                }}
+                                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                          {editingBoardId === board.board_id ? (
+                            <form onSubmit={saveDisplayBoard} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_1fr_auto_auto]">
+                              <input required maxLength={100} aria-label="Screen name" value={boardEditForm.name} onChange={(event) => setBoardEditForm((value) => ({ ...value, name: event.target.value }))} placeholder="Screen name" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                              <input maxLength={160} aria-label="Screen location" value={boardEditForm.location} onChange={(event) => setBoardEditForm((value) => ({ ...value, location: event.target.value }))} placeholder="Location" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                              <button type="submit" disabled={setupSaving} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Save</button>
+                              <button type="button" onClick={() => setEditingBoardId("")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">Cancel</button>
+                            </form>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-5">
+                <h2 className="text-xl font-bold text-slate-900">Add an ESP32 sensor device</h2>
+                <p className="mt-1 text-sm text-slate-600">Register the device here, then copy its unique key into the firmware before uploading it.</p>
+              </div>
+              <form onSubmit={registerManagedDevice} className="grid gap-4 md:grid-cols-4">
+                <label className="text-sm font-medium text-slate-700">
+                  Device ID
+                  <input
+                    required
+                    pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}"
+                    title="Use letters, numbers, hyphens, or underscores."
+                    value={deviceSetupForm.deviceId}
+                    onChange={(event) => setDeviceSetupForm((formValue) => ({ ...formValue, deviceId: event.target.value }))}
+                    placeholder="esp32-library-01"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Device name
+                  <input
+                    required
+                    maxLength={100}
+                    value={deviceSetupForm.name}
+                    onChange={(event) => setDeviceSetupForm((formValue) => ({ ...formValue, name: event.target.value }))}
+                    placeholder="Library fire sensor"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Linked screen (optional)
+                  <select
+                    value={deviceSetupForm.boardId}
+                    onChange={(event) => setDeviceSetupForm((formValue) => ({ ...formValue, boardId: event.target.value }))}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">No linked screen</option>
+                    {boards.map((board) => <option key={board.board_id} value={board.board_id}>{board.name || board.board_id}</option>)}
+                  </select>
+                </label>
+                <div className="flex items-end">
+                  <button type="submit" disabled={setupSaving} className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                    {setupSaving ? "Registering..." : "Register ESP32"}
+                  </button>
+                </div>
+              </form>
+
+              {setupDeviceKey ? (
+                <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="font-semibold text-amber-950">Save this device key now</p>
+                      <p className="mt-1 text-sm text-amber-900">It is shown only once. If it is lost, rotate it here and update the firmware.</p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firmwareConfig = [
+                            `const char* DEVICE_ID = "${setupDeviceKey.device.device_id}";`,
+                            `const char* BACKEND_URL = "${window.location.origin}";`,
+                            `const char* IOT_DEVICE_KEY = "${setupDeviceKey.deviceKey}";`,
+                          ].join("\n");
+                          copySetupValue(firmwareConfig, "Firmware settings");
+                        }}
+                        className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                      >
+                        Copy firmware settings
+                      </button>
+                      <button type="button" onClick={() => setSetupDeviceKey(null)} className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100">
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                  <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-emerald-200">{`DEVICE_ID: ${setupDeviceKey.device.device_id}\nBACKEND_URL: ${backendUrl || "Use the address shown in your browser"}\nIOT_DEVICE_KEY: ${setupDeviceKey.deviceKey}`}</pre>
+                  <p className="mt-2 text-xs text-amber-900">In the ESP32 sketch, update these three settings and configure Wi-Fi on the device. Do not enter Wi-Fi passwords in this dashboard.</p>
+                </div>
+              ) : null}
+
+              <div className="mt-6 border-t border-slate-100 pt-5">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-slate-800">Managed ESP32 devices</h3>
+                  <button type="button" onClick={() => loadManagedDevices(accessToken).catch((loadError) => showError(loadError.message))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Refresh</button>
+                </div>
+                {!managedDevices.length ? <p className="text-sm text-slate-500">No ESP32 devices registered yet.</p> : (
+                  <div className="space-y-3">
+                    {managedDevices.map((device) => {
+                      const lastSeenMs = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
+                      const online = Boolean(lastSeenMs && Date.now() - lastSeenMs <= 60 * 1000);
+                      return (
+                        <div key={device.device_id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
+                          <div>
+                            <p className="font-semibold text-slate-900">{device.name} <span className="font-normal text-slate-500">({device.device_id})</span></p>
+                            <p className="text-sm text-slate-500">{device.board_id ? `Linked to ${boards.find((board) => board.board_id === device.board_id)?.name || device.board_id}` : "No screen linked"} · {online ? "Online" : device.last_seen_at ? `Last seen ${getRelativeTime(device.last_seen_at)}` : "Awaiting first heartbeat"}</p>
+                            {!device.is_active ? <p className="mt-1 text-xs font-semibold text-rose-700">Disabled — device key rejected</p> : null}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => rotateManagedDeviceKey(device.device_id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Rotate key</button>
+                            <button type="button" onClick={() => setManagedDeviceActive(device, !device.is_active)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${device.is_active ? "border border-rose-200 text-rose-700 hover:bg-rose-50" : "bg-emerald-700 text-white hover:bg-emerald-800"}`}>
+                              {device.is_active ? "Disable" : "Reactivate"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+                <p className="font-semibold">New device checklist</p>
+                <ol className="mt-2 list-inside list-decimal space-y-1">
+                  <li>Register the ESP32 above and copy its unique firmware settings.</li>
+                  <li>Set its Wi-Fi credentials in the firmware and upload the sketch.</li>
+                  <li>Power it on; this page will show it online after its first heartbeat.</li>
+                  <li>For a screen, open its display link on the TV or display computer.</li>
+                </ol>
+              </div>
+            </section>
+          </div>
         ) : null}
 
         {/* NOTICES TAB */}

@@ -11,7 +11,7 @@
 - `/api/auth/me` requires a valid Supabase token and an `admin` profile for dashboard access.
 - Admin approval endpoints use the server-only Supabase service-role client.
 - Approval list and decision endpoints require the authenticated email to match `SUPERADMIN_EMAIL`.
-- Device endpoints accept x-device-key if IOT_DEVICE_KEY is configured.
+- Device endpoints accept each registered device's `x-device-key`; the shared `IOT_DEVICE_KEY` remains a migration fallback for unregistered legacy devices.
 
 ## Admin approval endpoints
 
@@ -90,6 +90,19 @@ The server sends transactional email through `https://api.brevo.com/v3/smtp/emai
 
 ### Notifications
 - GET /api/notifications?limit=25
+
+## Superadmin device setup
+
+The dashboard's Setup tab uses the following superadmin-only endpoints:
+
+- `POST /api/setup/boards` creates a board record with a friendly name and location. The screen becomes online when it opens its display URL and begins sending heartbeats.
+- `GET /api/setup/iot-devices` lists registered ESP32 devices and their last known status.
+- `POST /api/setup/iot-devices` registers an ESP32 and returns a randomly generated device key once. The database stores only its SHA-256 hash.
+- `POST /api/setup/iot-devices/:deviceId` rotates its key and returns the new key once.
+- `PATCH /api/setup/iot-devices/:deviceId` enables or disables the device key.
+- `PATCH /api/setup/boards/:boardId` updates a screen's display name and location.
+
+The superadmin is identified by `SUPERADMIN_EMAIL`. Apply database migration `009_managed_iot_devices.sql` before using these endpoints. ESP32 heartbeat and fire-event requests authenticate with their registered device key in `x-device-key`. Existing firmware using the configured shared `IOT_DEVICE_KEY` remains supported while devices are migrated.
 
 ## IoT payloads (from ESP32)
 

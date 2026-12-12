@@ -60,6 +60,18 @@ The admin dashboard is the control center for teachers and admins. It handles:
 - Lists pending, approved, and rejected requests.
 - Approve or reject a request without opening Supabase.
 
+### 5) Setup tab
+
+Visible only to the configured superadmin.
+
+- Add a screen with a friendly name and location; copy or open its display URL.
+- Rename screens and update their location.
+- Register ESP32 devices and optionally link them to a screen.
+- Copy generated `DEVICE_ID`, `BACKEND_URL`, and one-time `IOT_DEVICE_KEY` firmware settings.
+- Rotate a key if it is lost, or disable/reactivate a device.
+- View registered device heartbeat status.
+- Wi-Fi credentials remain configured on the ESP32 and are not stored in the dashboard.
+
 ## Visible feedback
 
 - Success and failure toasts appear on both the login page and dashboard.

@@ -1,32 +1,32 @@
 import { NextResponse } from "next/server";
 import { getActiveDisplayState } from "../../../../lib/server/priority";
+import { isAuthorizedIotDevice } from "../../../../lib/server/iot-auth";
 import { supabaseAdmin } from "../../../../lib/server/supabase";
-
-function validateDeviceKey(request) {
-  const configured = process.env.IOT_DEVICE_KEY;
-  if (!configured) return true; // Allow if not configured
-  
-  // Check multiple header case variations
-  const deviceKey = request.headers.get("x-device-key") || 
-                   request.headers.get("X-Device-Key") || 
-                   request.headers.get("X-DEVICE-KEY") || "";
-  
-  return deviceKey === configured;
-}
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const { deviceId, sensorValue, rawPayload } = body;
-  const normalizedDeviceId = deviceId || "unknown-device";
+  const normalizedDeviceId = typeof deviceId === "string" ? deviceId.trim() : "";
+
+  if (!normalizedDeviceId) {
+    return NextResponse.json({ error: "deviceId is required" }, { status: 400 });
+  }
+
+  let authorized;
+  try {
+    authorized = await isAuthorizedIotDevice(request, normalizedDeviceId);
+  } catch {
+    return NextResponse.json({ error: "Unable to validate device key." }, { status: 500 });
+  }
+  if (!authorized) {
+    return NextResponse.json({ error: "Invalid device key" }, { status: 401 });
+  }
+
   const emergencyLabel =
     typeof rawPayload?.emergencyLabel === "string" && rawPayload.emergencyLabel.trim()
       ? rawPayload.emergencyLabel.trim()
       : "FIRE EMERGENCY";
   const alertMessage = `${emergencyLabel} on device ${normalizedDeviceId}`;
-
-  if (!validateDeviceKey(request)) {
-    return NextResponse.json({ error: "Invalid device key" }, { status: 401 });
-  }
 
   const { data: fireLog, error: fireLogError } = await supabaseAdmin
     .from("fire_logs")
