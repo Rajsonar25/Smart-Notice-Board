@@ -62,6 +62,9 @@ Notice files are stored in the public Supabase Storage bucket `notice-attachment
 - last_ip
 - metadata
 - updated_at
+- is_deleted
+
+Retired boards are soft-deleted so a still-running display cannot automatically recreate itself. The default `main-board` is protected. Migration `010_board_lifecycle.sql` also adds the atomic board-retirement function that unlinks managed ESP32 devices.
 
 ### iot_device_status
 - device_id

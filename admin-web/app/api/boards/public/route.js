@@ -5,6 +5,7 @@ export async function GET() {
   const { data, error } = await supabaseAdmin
     .from("boards")
     .select("board_id,name,status,last_seen,metadata")
+    .eq("is_deleted", false)
     .order("last_seen", { ascending: false });
 
   if (error) {

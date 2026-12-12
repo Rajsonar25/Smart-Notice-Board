@@ -53,8 +53,9 @@ Open:
 5) Run [admin-web/supabase/migrations/007_admin_approval_requests.sql](admin-web/supabase/migrations/007_admin_approval_requests.sql).
 6) Run [admin-web/supabase/migrations/008_notice_attachments.sql](admin-web/supabase/migrations/008_notice_attachments.sql) to add the public notice-attachment bucket.
 7) Run [admin-web/supabase/migrations/009_managed_iot_devices.sql](admin-web/supabase/migrations/009_managed_iot_devices.sql) to enable superadmin-managed, per-device ESP32 keys.
-8) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
-9) Restart `admin-web`, then sign in.
+8) Run [admin-web/supabase/migrations/010_board_lifecycle.sql](admin-web/supabase/migrations/010_board_lifecycle.sql) to enable board retirement and safe re-registration.
+9) Verify `BREVO_FROM_EMAIL` in Brevo under **Transactional -> Settings -> Senders & IP** and create a Brevo API key.
+10) Restart `admin-web`, then sign in.
 
 ### Admin approval workflow
 
@@ -79,7 +80,7 @@ The `BREVO_FROM_EMAIL` address must be verified in Brevo under **Senders & IP**.
 
 ### Device and screen setup
 
-The configured superadmin can use the dashboard's **Setup** tab to add display screens and register ESP32 devices. Screen setup creates a board entry and provides its display link. ESP32 setup creates a unique key that is displayed only once; the dashboard can rotate or disable that key later. Copy the generated `DEVICE_ID`, `BACKEND_URL`, and `IOT_DEVICE_KEY` values into the firmware before uploading it. Wi-Fi credentials must still be configured on the ESP32 itself and are never entered into the dashboard.
+The configured superadmin can use the dashboard's **Setup** tab to add, rename, and delete display screens and register ESP32 devices. Screen setup creates a board entry and provides its display link; deleting a screen leaves linked ESP32 devices registered but unlinked. The default `main-board` cannot be deleted because it is the system fallback. ESP32 setup creates a unique key that is displayed only once; the dashboard can rotate or disable that key later. The setup form can generate the `DEVICE_ID`, `BACKEND_URL`, `IOT_DEVICE_KEY`, `WIFI_SSID`, and `WIFI_PASSWORD` firmware settings. Wi-Fi credentials are held only in the browser, are not sent to or stored by the server, and require reflashing the ESP32 to change.
 
 Existing ESP32s can continue to use `IOT_DEVICE_KEY` during migration. Newly registered devices authenticate with their own key after migration `009` is applied.
 
@@ -122,6 +123,7 @@ Key values to set in the sketch:
 - `POST /api/boards/heartbeat` - display heartbeat
 - `/api/setup/boards` - superadmin-only display screen setup
 - `PATCH /api/setup/boards/:boardId` - update screen name and location
+- `DELETE /api/setup/boards/:boardId` - retire a screen and unlink associated ESP32 registrations
 - `/api/setup/iot-devices` - superadmin-only ESP32 registration and key management
 - `GET /api/iot/status` - device status (admin/teacher or device key)
 - `POST /api/iot/heartbeat` - device heartbeat

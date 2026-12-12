@@ -11,11 +11,18 @@ export async function POST(request) {
 
   const nowIso = new Date().toISOString();
 
-  const { data: previousBoard } = await supabaseAdmin
+  const { data: previousBoard, error: previousBoardError } = await supabaseAdmin
     .from("boards")
-    .select("board_id,name,location,status,last_seen")
+    .select("board_id,name,location,status,last_seen,is_deleted")
     .eq("board_id", boardId)
     .maybeSingle();
+
+  if (previousBoardError) {
+    return NextResponse.json({ error: previousBoardError.message }, { status: 500 });
+  }
+  if (previousBoard?.is_deleted) {
+    return NextResponse.json({ error: "This display has been retired." }, { status: 410 });
+  }
 
   const { data, error } = await supabaseAdmin
     .from("boards")

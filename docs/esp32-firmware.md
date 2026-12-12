@@ -68,6 +68,6 @@ arduino-esp32/SmartNoticeBoardESP32.ino
 
 ## Superadmin onboarding
 
-The web dashboard's **Setup** tab can register an ESP32 and generate a unique device key. Copy the generated `DEVICE_ID`, `BACKEND_URL`, and `IOT_DEVICE_KEY` values into this sketch before uploading. The key is shown only once; rotate it from the dashboard if it is lost. Configure Wi-Fi directly on the ESP32 and do not enter Wi-Fi credentials in the dashboard.
+The web dashboard's **Setup** tab can register an ESP32 and generate a unique device key. Enter Wi-Fi settings in the form to copy the `WIFI_SSID` and `WIFI_PASSWORD` constants along with `DEVICE_ID`, `BACKEND_URL`, and `IOT_DEVICE_KEY`. Wi-Fi settings are used only in the browser to create firmware configuration; they are not sent to the backend or stored there. The key is shown only once; rotate it from the dashboard if it is lost. Changing Wi-Fi requires updating and reflashing this sketch.
 
 Apply database migration `009_managed_iot_devices.sql` before onboarding devices. Existing devices can continue using the shared `IOT_DEVICE_KEY` while their firmware is migrated.

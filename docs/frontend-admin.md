@@ -65,12 +65,13 @@ The admin dashboard is the control center for teachers and admins. It handles:
 Visible only to the configured superadmin.
 
 - Add a screen with a friendly name and location; copy or open its display URL.
-- Rename screens and update their location.
+- Rename screens, update their location, or delete them. Deleting a screen retires it and leaves linked ESP32 devices registered but unlinked; the default `main-board` is protected.
 - Register ESP32 devices and optionally link them to a screen.
-- Copy generated `DEVICE_ID`, `BACKEND_URL`, and one-time `IOT_DEVICE_KEY` firmware settings.
+- Enter Wi-Fi name/password locally and copy generated firmware configuration, including `DEVICE_ID`, `BACKEND_URL`, `IOT_DEVICE_KEY`, `WIFI_SSID`, and `WIFI_PASSWORD`.
+- Change Wi-Fi settings for an existing ESP32 by copying new Wi-Fi constants and reflashing its firmware.
 - Rotate a key if it is lost, or disable/reactivate a device.
 - View registered device heartbeat status.
-- Wi-Fi credentials remain configured on the ESP32 and are not stored in the dashboard.
+- Wi-Fi credentials are not sent to or stored by the backend. Changing them is not a remote operation and requires reflashing the ESP32.
 
 ## Visible feedback
 

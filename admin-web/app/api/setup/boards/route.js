@@ -26,15 +26,32 @@ export async function POST(request) {
     return NextResponse.json({ error: "Location must be 160 characters or fewer." }, { status: 400 });
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data: existingBoard, error: existingBoardError } = await supabaseAdmin
     .from("boards")
-    .insert({
-      board_id: boardId,
-      name,
-      location: location || null,
-      status: "offline",
-      metadata: { onboarded_by: auth.user.id },
-    })
+    .select("board_id,is_deleted")
+    .eq("board_id", boardId)
+    .maybeSingle();
+
+  if (existingBoardError) {
+    return NextResponse.json({ error: existingBoardError.message }, { status: 500 });
+  }
+  if (existingBoard && !existingBoard.is_deleted) {
+    return NextResponse.json({ error: "That board ID is already in use." }, { status: 409 });
+  }
+
+  const boardValues = {
+    name,
+    location: location || null,
+    status: "offline",
+    last_seen: null,
+    metadata: { onboarded_by: auth.user.id },
+    is_deleted: false,
+    updated_at: new Date().toISOString(),
+  };
+  const query = existingBoard
+    ? supabaseAdmin.from("boards").update(boardValues).eq("board_id", boardId)
+    : supabaseAdmin.from("boards").insert({ ...boardValues, board_id: boardId });
+  const { data, error } = await query
     .select("board_id,name,location,status,last_seen,metadata")
     .single();
 

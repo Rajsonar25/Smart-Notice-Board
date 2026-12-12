@@ -176,6 +176,62 @@ body {
   border-radius: 0.55rem;
 }
 
+.admin-setup .admin-setup-panel {
+  border: 1px solid #c8ded3 !important;
+  border-top: 3px solid #4f9d87 !important;
+  background: rgba(251, 254, 252, 0.97) !important;
+  box-shadow: 0 10px 24px rgba(22, 35, 41, 0.07);
+}
+
+.admin-setup .border-slate-100,
+.admin-setup .border-slate-200,
+.admin-setup .border-slate-300 {
+  border-color: #c8ded3 !important;
+}
+
+.admin-setup .bg-slate-50 {
+  background-color: #eef6f1 !important;
+}
+
+.admin-setup .text-slate-900,
+.admin-setup .text-slate-800 {
+  color: #162329 !important;
+}
+
+.admin-setup .text-slate-700 {
+  color: #344f44 !important;
+}
+
+.admin-setup .text-slate-600,
+.admin-setup .text-slate-500 {
+  color: #667277 !important;
+}
+
+.admin-setup button.bg-slate-900,
+.admin-setup a.bg-slate-900,
+.admin-setup-primary {
+  background-color: #3f866d !important;
+}
+
+.admin-setup button.bg-slate-900:hover,
+.admin-setup a.bg-slate-900:hover,
+.admin-setup-primary:hover {
+  background-color: #34725d !important;
+}
+
+.admin-setup input,
+.admin-setup select {
+  border-color: #c8ded3;
+  color: #162329;
+}
+
+.admin-setup input:focus,
+.admin-setup select:focus {
+  border-color: #4f9d87;
+  outline: 2px solid rgba(79, 157, 135, 0.18);
+  outline-offset: 1px;
+}
+
 .display-board {
   --display-ink: #162329;
   --display-muted: #667277;

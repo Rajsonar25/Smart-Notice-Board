@@ -9,7 +9,11 @@ export async function GET(request) {
   const roleCheck = await requireRole(auth.user.id, ["admin", "teacher"]);
   if (roleCheck.error) return roleCheck.error;
 
-  const { data, error } = await supabaseAdmin.from("boards").select("*").order("last_seen", { ascending: false });
+  const { data, error } = await supabaseAdmin
+    .from("boards")
+    .select("*")
+    .eq("is_deleted", false)
+    .order("last_seen", { ascending: false });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

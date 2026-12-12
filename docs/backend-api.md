@@ -96,13 +96,17 @@ The server sends transactional email through `https://api.brevo.com/v3/smtp/emai
 The dashboard's Setup tab uses the following superadmin-only endpoints:
 
 - `POST /api/setup/boards` creates a board record with a friendly name and location. The screen becomes online when it opens its display URL and begins sending heartbeats.
+- `PATCH /api/setup/boards/:boardId` updates the screen name/location.
+- `DELETE /api/setup/boards/:boardId` retires a screen and atomically unlinks associated ESP32 registrations. Retired screens are hidden and cannot re-register; the default `main-board` is protected.
 - `GET /api/setup/iot-devices` lists registered ESP32 devices and their last known status.
 - `POST /api/setup/iot-devices` registers an ESP32 and returns a randomly generated device key once. The database stores only its SHA-256 hash.
 - `POST /api/setup/iot-devices/:deviceId` rotates its key and returns the new key once.
 - `PATCH /api/setup/iot-devices/:deviceId` enables or disables the device key.
 - `PATCH /api/setup/boards/:boardId` updates a screen's display name and location.
 
-The superadmin is identified by `SUPERADMIN_EMAIL`. Apply database migration `009_managed_iot_devices.sql` before using these endpoints. ESP32 heartbeat and fire-event requests authenticate with their registered device key in `x-device-key`. Existing firmware using the configured shared `IOT_DEVICE_KEY` remains supported while devices are migrated.
+The superadmin is identified by `SUPERADMIN_EMAIL`. Apply database migrations `009_managed_iot_devices.sql` and `010_board_lifecycle.sql` before using these endpoints. ESP32 heartbeat and fire-event requests authenticate with their registered device key in `x-device-key`. Existing firmware using the configured shared `IOT_DEVICE_KEY` remains supported while devices are migrated.
+
+Wi-Fi settings are generated entirely in the browser for pasting into firmware; they are not included in API requests or stored by the backend. Updating Wi-Fi requires reflashing the ESP32.
 
 ## IoT payloads (from ESP32)
 

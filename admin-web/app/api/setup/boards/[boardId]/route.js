@@ -27,3 +27,23 @@ export async function PATCH(request, { params }) {
   if (!data) return NextResponse.json({ error: "Screen not found." }, { status: 404 });
   return NextResponse.json({ board: data });
 }
+
+export async function DELETE(request, { params }) {
+  const auth = await requireSuperadmin(request);
+  if (auth.error) return auth.error;
+
+  if (params.boardId === "main-board") {
+    return NextResponse.json(
+      { error: "The default main-board screen cannot be deleted because it is used as the system fallback." },
+      { status: 400 }
+    );
+  }
+
+  const { data, error } = await supabaseAdmin.rpc("retire_notice_board", {
+    target_board_id: params.boardId,
+  });
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data?.length) return NextResponse.json({ error: "Screen not found." }, { status: 404 });
+  return NextResponse.json({ deleted: true, board: data[0], linkedDevicesUnlinked: true });
+}

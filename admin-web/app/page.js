@@ -18,6 +18,28 @@ function getNoticeAttachments(notice) {
     : [];
 }
 
+function cppString(value) {
+  return `"${String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")
+    .replace(/\t/g, "\\t")}"`;
+}
+
+function getWifiValidationError(ssid, password) {
+  const ssidBytes = new TextEncoder().encode(ssid).length;
+  const passwordBytes = new TextEncoder().encode(password).length;
+  if (!ssid || ssidBytes > 32) return "Wi-Fi name is required and must be 32 bytes or fewer.";
+  if (passwordBytes > 63 || (password && passwordBytes < 8)) {
+    return "Wi-Fi password must be empty for an open network or between 8 and 63 bytes.";
+  }
+  if (/[\u0000-\u001f\u007f]/.test(ssid) || /[\u0000-\u001f\u007f]/.test(password)) {
+    return "Wi-Fi name and password cannot contain control characters.";
+  }
+  return "";
+}
+
 // ── helpers ─────────────────────────────────────────────────────
 function toIsoOrNull(value) {
   return value ? new Date(value).toISOString() : null;
@@ -155,10 +177,12 @@ export default function HomePage() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [setupSaving, setSetupSaving] = useState(false);
   const [setupDeviceKey, setSetupDeviceKey] = useState(null);
+  const [wifiEditorDeviceId, setWifiEditorDeviceId] = useState("");
+  const [wifiEditorForm, setWifiEditorForm] = useState({ ssid: "", password: "" });
   const [editingBoardId, setEditingBoardId] = useState("");
   const [boardEditForm, setBoardEditForm] = useState({ name: "", location: "" });
   const [screenSetupForm, setScreenSetupForm] = useState({ boardId: "", name: "", location: "" });
-  const [deviceSetupForm, setDeviceSetupForm] = useState({ deviceId: "", name: "", boardId: "" });
+  const [deviceSetupForm, setDeviceSetupForm] = useState({ deviceId: "", name: "", boardId: "", wifiSsid: "", wifiPassword: "" });
   const [editingId, setEditingId] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -594,13 +618,48 @@ export default function HomePage() {
     }
   }
 
-  async function registerManagedDevice(event) {
-    event.preventDefault();
+  async function deleteDisplayBoard(board) {
+    if (board.board_id === "main-board") {
+      showError("The default main-board screen cannot be deleted.");
+      return;
+    }
+    if (!window.confirm(`Delete "${board.name || board.board_id}"? Linked ESP32 devices will stay registered but become unlinked.`)) {
+      return;
+    }
+
     setSetupSaving(true);
     try {
-      const result = await callApi("/api/setup/iot-devices", "POST", deviceSetupForm);
-      setSetupDeviceKey({ device: result.device, deviceKey: result.deviceKey });
-      setDeviceSetupForm({ deviceId: "", name: "", boardId: "" });
+      await callApi(`/api/setup/boards/${encodeURIComponent(board.board_id)}`, "DELETE");
+      setEditingBoardId("");
+      await Promise.all([loadBoards(accessToken), loadManagedDevices(accessToken)]);
+      showSuccess("Screen deleted. Linked ESP32 devices remain registered and are now unlinked.");
+    } catch (setupError) {
+      showError(setupError.message || "Unable to delete screen.");
+    } finally {
+      setSetupSaving(false);
+    }
+  }
+
+  async function registerManagedDevice(event) {
+    event.preventDefault();
+    const wifiError = getWifiValidationError(deviceSetupForm.wifiSsid, deviceSetupForm.wifiPassword);
+    if (wifiError) {
+      showError(wifiError);
+      return;
+    }
+
+    setSetupSaving(true);
+    try {
+      const { deviceId, name, boardId } = deviceSetupForm;
+      const result = await callApi("/api/setup/iot-devices", "POST", { deviceId, name, boardId });
+      setSetupDeviceKey({
+        device: result.device,
+        deviceKey: result.deviceKey,
+        backendUrl: window.location.origin,
+        wifiSsid: deviceSetupForm.wifiSsid,
+        wifiPassword: deviceSetupForm.wifiPassword,
+      });
+      setDeviceSetupForm({ deviceId: "", name: "", boardId: "", wifiSsid: "", wifiPassword: "" });
       await loadManagedDevices(accessToken);
       showSuccess("ESP32 registered. Copy its key now; it cannot be viewed again.");
     } catch (setupError) {
@@ -616,7 +675,7 @@ export default function HomePage() {
     }
     try {
       const result = await callApi(`/api/setup/iot-devices/${encodeURIComponent(deviceId)}`, "POST", {});
-      setSetupDeviceKey({ device: result.device, deviceKey: result.deviceKey });
+      setSetupDeviceKey({ device: result.device, deviceKey: result.deviceKey, backendUrl: window.location.origin });
       await loadManagedDevices(accessToken);
       showSuccess("Device key rotated. Update and reflash this ESP32.");
     } catch (setupError) {
@@ -636,6 +695,28 @@ export default function HomePage() {
       showSuccess(isActive ? "ESP32 reactivated." : "ESP32 disabled.");
     } catch (setupError) {
       showError(setupError.message || "Unable to update ESP32.");
+    }
+  }
+
+  async function copyWifiSettings(event) {
+    event.preventDefault();
+    const wifiError = getWifiValidationError(wifiEditorForm.ssid, wifiEditorForm.password);
+    if (wifiError) {
+      showError(wifiError);
+      return;
+    }
+
+    const firmwareConfig = [
+      `const char* WIFI_SSID = ${cppString(wifiEditorForm.ssid)};`,
+      `const char* WIFI_PASSWORD = ${cppString(wifiEditorForm.password)};`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(firmwareConfig);
+      setWifiEditorDeviceId("");
+      setWifiEditorForm({ ssid: "", password: "" });
+      showSuccess("Wi-Fi firmware settings copied. Reflash the ESP32 to apply them.");
+    } catch {
+      showError("Clipboard access is unavailable. Allow clipboard access and try again.");
     }
   }
 
@@ -863,6 +944,9 @@ export default function HomePage() {
     setActiveAlert(null);
     setAlertMode("normal");
     setSetupDeviceKey(null);
+    setWifiEditorDeviceId("");
+    setWifiEditorForm({ ssid: "", password: "" });
+    setDeviceSetupForm({ deviceId: "", name: "", boardId: "", wifiSsid: "", wifiPassword: "" });
     setEditingBoardId("");
   }
 
@@ -1190,8 +1274,8 @@ export default function HomePage() {
         ) : null}
 
         {activeTab === "setup" && profile.isSuperadmin ? (
-          <div className="space-y-6">
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="space-y-6 admin-setup">
+            <section className="admin-setup-panel rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="mb-5">
                 <h2 className="text-xl font-bold text-slate-900">Add a notice-board screen</h2>
                 <p className="mt-1 text-sm text-slate-600">Give the screen a name and location. The display link is created automatically.</p>
@@ -1266,6 +1350,15 @@ export default function HomePage() {
                               >
                                 Edit
                               </button>
+                              <button
+                                type="button"
+                                disabled={board.board_id === "main-board" || setupSaving}
+                                title={board.board_id === "main-board" ? "The default fallback screen cannot be deleted." : "Delete this screen"}
+                                onClick={() => deleteDisplayBoard(board)}
+                                className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Delete
+                              </button>
                             </div>
                           </div>
                           {editingBoardId === board.board_id ? (
@@ -1284,12 +1377,12 @@ export default function HomePage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="admin-setup-panel rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="mb-5">
                 <h2 className="text-xl font-bold text-slate-900">Add an ESP32 sensor device</h2>
                 <p className="mt-1 text-sm text-slate-600">Register the device here, then copy its unique key into the firmware before uploading it.</p>
               </div>
-              <form onSubmit={registerManagedDevice} className="grid gap-4 md:grid-cols-4">
+              <form onSubmit={registerManagedDevice} className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 <label className="text-sm font-medium text-slate-700">
                   Device ID
                   <input
@@ -1324,12 +1417,36 @@ export default function HomePage() {
                     {boards.map((board) => <option key={board.board_id} value={board.board_id}>{board.name || board.board_id}</option>)}
                   </select>
                 </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Wi-Fi name
+                  <input
+                    required
+                    maxLength={32}
+                    value={deviceSetupForm.wifiSsid}
+                    onChange={(event) => setDeviceSetupForm((formValue) => ({ ...formValue, wifiSsid: event.target.value }))}
+                    placeholder="Campus Wi-Fi"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-700">
+                  Wi-Fi password
+                  <input
+                    type="password"
+                    maxLength={63}
+                    autoComplete="new-password"
+                    value={deviceSetupForm.wifiPassword}
+                    onChange={(event) => setDeviceSetupForm((formValue) => ({ ...formValue, wifiPassword: event.target.value }))}
+                    placeholder="Leave blank for an open network"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
                 <div className="flex items-end">
-                  <button type="submit" disabled={setupSaving} className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                  <button type="submit" disabled={setupSaving} className="admin-setup-primary w-full rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                     {setupSaving ? "Registering..." : "Register ESP32"}
                   </button>
                 </div>
               </form>
+              <p className="mt-3 text-xs text-slate-500">Wi-Fi details stay in this browser session; they are not sent to or stored by the server. Reflash the ESP32 to apply network changes.</p>
 
               {setupDeviceKey ? (
                 <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
@@ -1343,9 +1460,13 @@ export default function HomePage() {
                         type="button"
                         onClick={() => {
                           const firmwareConfig = [
-                            `const char* DEVICE_ID = "${setupDeviceKey.device.device_id}";`,
-                            `const char* BACKEND_URL = "${window.location.origin}";`,
-                            `const char* IOT_DEVICE_KEY = "${setupDeviceKey.deviceKey}";`,
+                            `const char* DEVICE_ID = ${cppString(setupDeviceKey.device.device_id)};`,
+                            `const char* BACKEND_URL = ${cppString(setupDeviceKey.backendUrl)};`,
+                            `const char* IOT_DEVICE_KEY = ${cppString(setupDeviceKey.deviceKey)};`,
+                            ...(typeof setupDeviceKey.wifiSsid === "string" ? [
+                              `const char* WIFI_SSID = ${cppString(setupDeviceKey.wifiSsid)};`,
+                              `const char* WIFI_PASSWORD = ${cppString(setupDeviceKey.wifiPassword)};`,
+                            ] : []),
                           ].join("\n");
                           copySetupValue(firmwareConfig, "Firmware settings");
                         }}
@@ -1353,13 +1474,28 @@ export default function HomePage() {
                       >
                         Copy firmware settings
                       </button>
-                      <button type="button" onClick={() => setSetupDeviceKey(null)} className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100">
+                      <button type="button" onClick={() => {
+                        setSetupDeviceKey(null);
+                        setWifiEditorForm({ ssid: "", password: "" });
+                      }} className="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100">
                         Dismiss
                       </button>
                     </div>
                   </div>
-                  <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-emerald-200">{`DEVICE_ID: ${setupDeviceKey.device.device_id}\nBACKEND_URL: ${backendUrl || "Use the address shown in your browser"}\nIOT_DEVICE_KEY: ${setupDeviceKey.deviceKey}`}</pre>
-                  <p className="mt-2 text-xs text-amber-900">In the ESP32 sketch, update these three settings and configure Wi-Fi on the device. Do not enter Wi-Fi passwords in this dashboard.</p>
+                  <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-emerald-200">{`DEVICE_ID: ${setupDeviceKey.device.device_id}\nBACKEND_URL: ${setupDeviceKey.backendUrl}\nIOT_DEVICE_KEY: ${setupDeviceKey.deviceKey}`}</pre>
+                  {typeof setupDeviceKey.wifiSsid === "string" ? (
+                    <details className="mt-3 text-sm text-amber-950">
+                      <summary className="cursor-pointer font-semibold">View copied firmware config (includes Wi-Fi password)</summary>
+                      <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-emerald-200">{[
+                        `const char* DEVICE_ID = ${cppString(setupDeviceKey.device.device_id)};`,
+                        `const char* BACKEND_URL = ${cppString(setupDeviceKey.backendUrl)};`,
+                        `const char* IOT_DEVICE_KEY = ${cppString(setupDeviceKey.deviceKey)};`,
+                        `const char* WIFI_SSID = ${cppString(setupDeviceKey.wifiSsid)};`,
+                        `const char* WIFI_PASSWORD = ${cppString(setupDeviceKey.wifiPassword)};`,
+                      ].join("\n")}</pre>
+                    </details>
+                  ) : null}
+                  <p className="mt-2 text-xs text-amber-900">Wi-Fi details are held only in this browser until dismissed or you log out. The firmware must be reflashed to apply them.</p>
                 </div>
               ) : null}
 
@@ -1374,18 +1510,38 @@ export default function HomePage() {
                       const lastSeenMs = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
                       const online = Boolean(lastSeenMs && Date.now() - lastSeenMs <= 60 * 1000);
                       return (
-                        <div key={device.device_id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
-                          <div>
-                            <p className="font-semibold text-slate-900">{device.name} <span className="font-normal text-slate-500">({device.device_id})</span></p>
-                            <p className="text-sm text-slate-500">{device.board_id ? `Linked to ${boards.find((board) => board.board_id === device.board_id)?.name || device.board_id}` : "No screen linked"} · {online ? "Online" : device.last_seen_at ? `Last seen ${getRelativeTime(device.last_seen_at)}` : "Awaiting first heartbeat"}</p>
-                            {!device.is_active ? <p className="mt-1 text-xs font-semibold text-rose-700">Disabled — device key rejected</p> : null}
+                        <div key={device.device_id} className="rounded-xl border border-slate-200 p-4">
+                          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                            <div>
+                              <p className="font-semibold text-slate-900">{device.name} <span className="font-normal text-slate-500">({device.device_id})</span></p>
+                              <p className="text-sm text-slate-500">{device.board_id ? `Linked to ${boards.find((board) => board.board_id === device.board_id)?.name || device.board_id}` : "No screen linked"} · {online ? "Online" : device.last_seen_at ? `Last seen ${getRelativeTime(device.last_seen_at)}` : "Awaiting first heartbeat"}</p>
+                              {!device.is_active ? <p className="mt-1 text-xs font-semibold text-rose-700">Disabled — device key rejected</p> : null}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" onClick={() => {
+                                setWifiEditorDeviceId(wifiEditorDeviceId === device.device_id ? "" : device.device_id);
+                                setWifiEditorForm({ ssid: "", password: "" });
+                              }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                Configure Wi-Fi
+                              </button>
+                              <button type="button" onClick={() => rotateManagedDeviceKey(device.device_id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Rotate key</button>
+                              <button type="button" onClick={() => setManagedDeviceActive(device, !device.is_active)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${device.is_active ? "border border-rose-200 text-rose-700 hover:bg-rose-50" : "bg-emerald-700 text-white hover:bg-emerald-800"}`}>
+                                {device.is_active ? "Disable" : "Reactivate"}
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button type="button" onClick={() => rotateManagedDeviceKey(device.device_id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Rotate key</button>
-                            <button type="button" onClick={() => setManagedDeviceActive(device, !device.is_active)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${device.is_active ? "border border-rose-200 text-rose-700 hover:bg-rose-50" : "bg-emerald-700 text-white hover:bg-emerald-800"}`}>
-                              {device.is_active ? "Disable" : "Reactivate"}
-                            </button>
-                          </div>
+                          {wifiEditorDeviceId === device.device_id ? (
+                            <form onSubmit={copyWifiSettings} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_1fr_auto_auto]">
+                              <input required maxLength={32} aria-label="Wi-Fi name" value={wifiEditorForm.ssid} onChange={(event) => setWifiEditorForm((value) => ({ ...value, ssid: event.target.value }))} placeholder="Wi-Fi name" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                              <input type="password" maxLength={63} autoComplete="new-password" aria-label="Wi-Fi password" value={wifiEditorForm.password} onChange={(event) => setWifiEditorForm((value) => ({ ...value, password: event.target.value }))} placeholder="Wi-Fi password (blank for open network)" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                              <button type="submit" className="admin-setup-primary rounded-lg px-3 py-2 text-xs font-semibold text-white">Copy settings</button>
+                              <button type="button" onClick={() => {
+                                setWifiEditorDeviceId("");
+                                setWifiEditorForm({ ssid: "", password: "" });
+                              }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">Cancel</button>
+                              <p className="text-xs text-slate-500 sm:col-span-4">Settings are not saved to the server. Paste them into the sketch and reflash this ESP32; remote Wi-Fi changes are not supported.</p>
+                            </form>
+                          ) : null}
                         </div>
                       );
                     })}
@@ -1397,7 +1553,7 @@ export default function HomePage() {
                 <p className="font-semibold">New device checklist</p>
                 <ol className="mt-2 list-inside list-decimal space-y-1">
                   <li>Register the ESP32 above and copy its unique firmware settings.</li>
-                  <li>Set its Wi-Fi credentials in the firmware and upload the sketch.</li>
+                  <li>Paste the copied settings into the sketch and upload it; Wi-Fi changes require reflashing.</li>
                   <li>Power it on; this page will show it online after its first heartbeat.</li>
                   <li>For a screen, open its display link on the TV or display computer.</li>
                 </ol>
