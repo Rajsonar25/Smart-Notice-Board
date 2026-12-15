@@ -45,3 +45,24 @@ export async function POST(request, { params }) {
   if (!data) return NextResponse.json({ error: "Device not found." }, { status: 404 });
   return NextResponse.json({ device: data, deviceKey });
 }
+
+export async function DELETE(request, { params }) {
+  const auth = await requireSuperadmin(request);
+  if (auth.error) return auth.error;
+
+  const { data, error } = await supabaseAdmin
+    .from("managed_iot_devices")
+    .delete()
+    .eq("device_id", params.deviceId)
+    .select("device_id,name")
+    .maybeSingle();
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data) return NextResponse.json({ error: "Device not found." }, { status: 404 });
+
+  return NextResponse.json({
+    deleted: true,
+    device: data,
+    historicalAlertsRetained: true,
+  });
+}

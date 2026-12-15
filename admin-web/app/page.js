@@ -188,6 +188,7 @@ export default function HomePage() {
   const [adminRequests, setAdminRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [setupSaving, setSetupSaving] = useState(false);
+  const [deletingDeviceId, setDeletingDeviceId] = useState("");
   const [setupDeviceKey, setSetupDeviceKey] = useState(null);
   const [firmwareTemplate, setFirmwareTemplate] = useState("");
   const [wifiEditorDeviceId, setWifiEditorDeviceId] = useState("");
@@ -719,6 +720,31 @@ export default function HomePage() {
       showSuccess(isActive ? "ESP32 reactivated." : "ESP32 disabled.");
     } catch (setupError) {
       showError(setupError.message || "Unable to update ESP32.");
+    }
+  }
+
+  async function deleteManagedDevice(device) {
+    const confirmed = window.confirm(
+      `Delete ${device.name} (${device.device_id})? Its managed key will stop working immediately. Any active emergency alert and historical logs will remain until resolved or cleared.`
+    );
+    if (!confirmed) return;
+
+    setDeletingDeviceId(device.device_id);
+    try {
+      await callApi(`/api/setup/iot-devices/${encodeURIComponent(device.device_id)}`, "DELETE");
+      if (setupDeviceKey?.device?.device_id === device.device_id) {
+        setSetupDeviceKey(null);
+      }
+      if (wifiEditorDeviceId === device.device_id) {
+        setWifiEditorDeviceId("");
+        setWifiEditorForm({ ssid: "", password: "" });
+      }
+      await loadManagedDevices(accessToken);
+      showSuccess(`${device.name} was deleted. Its managed key is no longer valid.`);
+    } catch (deleteError) {
+      showError(deleteError.message || "Unable to delete ESP32.");
+    } finally {
+      setDeletingDeviceId("");
     }
   }
 
@@ -1622,6 +1648,14 @@ export default function HomePage() {
                               <button type="button" onClick={() => rotateManagedDeviceKey(device.device_id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Rotate key</button>
                               <button type="button" onClick={() => setManagedDeviceActive(device, !device.is_active)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${device.is_active ? "border border-rose-200 text-rose-700 hover:bg-rose-50" : "bg-emerald-700 text-white hover:bg-emerald-800"}`}>
                                 {device.is_active ? "Disable" : "Reactivate"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={Boolean(deletingDeviceId)}
+                                onClick={() => deleteManagedDevice(device)}
+                                className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-50"
+                              >
+                                {deletingDeviceId === device.device_id ? "Deleting..." : "Delete"}
                               </button>
                             </div>
                           </div>

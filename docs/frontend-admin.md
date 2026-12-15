@@ -70,6 +70,7 @@ Visible only to the configured superadmin.
 - Enter the actual Wi-Fi name/password locally. After device registration, copy the complete ESP32 sketch with its generated `DEVICE_ID`, `BACKEND_URL`, unique `IOT_DEVICE_KEY`, `WIFI_SSID`, and `WIFI_PASSWORD` already filled in.
 - Change Wi-Fi settings for an existing ESP32 by copying new Wi-Fi constants and reflashing its firmware.
 - Rotate a key if it is lost, or disable/reactivate a device.
+- Delete a managed ESP32 registration from the device list. This immediately invalidates its managed key; existing alert history and active alerts are retained.
 - View registered device heartbeat status.
 - Wi-Fi credentials are not sent to or stored by the backend. The completed sketch contains the Wi-Fi password and device key; copy it only on a trusted computer and do not share or commit it. Changing Wi-Fi is not a remote operation and requires reflashing the ESP32.
 

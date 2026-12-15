@@ -98,6 +98,7 @@ The dashboard's Setup tab uses the following superadmin-only endpoints:
 - `POST /api/setup/boards` creates a board record with a friendly name and location. The screen becomes online when it opens its display URL and begins sending heartbeats.
 - `PATCH /api/setup/boards/:boardId` updates the screen name/location.
 - `DELETE /api/setup/boards/:boardId` retires a screen and atomically unlinks associated ESP32 registrations. Retired screens are hidden and cannot re-register; the default `main-board` is protected.
+- `DELETE /api/setup/iot-devices/:deviceId` permanently removes a managed ESP32 registration and invalidates its managed key. Historical fire logs and active alerts are retained.
 - `GET /api/setup/iot-devices` lists registered ESP32 devices and their last known status.
 - `POST /api/setup/iot-devices` registers an ESP32 and returns a randomly generated device key once. The database stores only its SHA-256 hash.
 - `POST /api/setup/iot-devices/:deviceId` rotates its key and returns the new key once.

@@ -3,6 +3,7 @@
     "name": "AISSMS IOIT Notices",
     "slug": "aissms-ioit-notices",
     "scheme": "aissms-ioit-notices",
+    "version": "1.0.1",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/college-logo-icon.png",

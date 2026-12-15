@@ -81,6 +81,14 @@ export async function fetchIotStatus(token) {
   return adminRequest("/api/iot/status", token);
 }
 
+export async function fetchManagedIotDevices(token) {
+  return adminRequest("/api/setup/iot-devices", token);
+}
+
+export async function deleteManagedIotDevice(token, deviceId) {
+  return adminRequest(`/api/setup/iot-devices/${encodeURIComponent(deviceId)}`, token, "DELETE");
+}
+
 export async function fetchAdminRequests(token) {
   return adminRequest("/api/admin-requests", token);
 }

@@ -20,6 +20,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import * as DocumentPicker from "expo-document-picker";
 import {
   createNotice,
+  deleteManagedIotDevice,
   decideAdminRequest,
   deleteAllNotices,
   deleteNotice,
@@ -28,6 +29,7 @@ import {
   fetchAdminRequests,
   fetchBoards,
   fetchIotStatus,
+  fetchManagedIotDevices,
   fetchNotifications,
   resolveAlert,
   triggerManualAlert,
@@ -129,6 +131,7 @@ export default function HomeScreen({ navigation, profile, sessionToken, onLogout
   const [noticeImageAspectRatios, setNoticeImageAspectRatios] = useState({});
   const [boards, setBoards] = useState([]);
   const [devices, setDevices] = useState([]);
+  const [managedDevices, setManagedDevices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [activeAlert, setActiveAlert] = useState(null);
   const [alertMode, setAlertMode] = useState("normal");
@@ -176,13 +179,17 @@ export default function HomeScreen({ navigation, profile, sessionToken, onLogout
   }, [sessionToken]);
 
   const loadDevices = useCallback(async () => {
-    const [deviceResult, boardResult] = await Promise.all([
+    const [deviceResult, boardResult, managedDeviceResult] = await Promise.all([
       fetchIotStatus(sessionToken),
       fetchBoards(sessionToken),
+      profile?.isSuperadmin
+        ? fetchManagedIotDevices(sessionToken)
+        : Promise.resolve({ devices: [] }),
     ]);
     setDevices(deviceResult.devices || []);
     setBoards(boardResult.boards || []);
-  }, [sessionToken]);
+    setManagedDevices(managedDeviceResult.devices || []);
+  }, [profile?.isSuperadmin, sessionToken]);
 
   const loadRequests = useCallback(async () => {
     if (!profile?.isSuperadmin) return;
@@ -483,6 +490,33 @@ export default function HomeScreen({ navigation, profile, sessionToken, onLogout
     }
   }
 
+  function confirmDeleteManagedDevice(device) {
+    Alert.alert(
+      "Delete ESP32 registration?",
+      `${device.name} (${device.device_id}) will be removed and its managed key will stop working immediately. Existing emergency alerts and history will remain.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setBusyAction(`delete-managed-device-${device.device_id}`);
+            setError("");
+            try {
+              await deleteManagedIotDevice(sessionToken, device.device_id);
+              await loadDevices();
+              showSuccess(`${device.name} registration deleted.`);
+            } catch (deleteError) {
+              setError(deleteError?.message || "Unable to delete ESP32 registration.");
+            } finally {
+              setBusyAction("");
+            }
+          },
+        },
+      ]
+    );
+  }
+
   const tabs = [
     { id: "notices", label: "Notices" },
     { id: "emergency", label: "Emergency" },
@@ -753,6 +787,34 @@ export default function HomeScreen({ navigation, profile, sessionToken, onLogout
                 <Text style={styles.stateText}>{isOnline(device.last_seen_at) ? "Online" : "Offline"}</Text>
               </View>
             )) : <Text style={styles.emptyText}>No IoT heartbeat received yet.</Text>}
+
+            {profile?.isSuperadmin ? (
+              <>
+                <SectionTitle title="Managed ESP32 registrations" action="Refresh" onAction={loadDevices} />
+                {managedDevices.length ? managedDevices.map((device) => {
+                  const deleting = busyAction === `delete-managed-device-${device.device_id}`;
+                  return (
+                    <View key={device.device_id} style={styles.deviceRow}>
+                      <View style={[styles.stateDot, isOnline(device.last_seen_at) ? styles.onlineDot : styles.offlineDot]} />
+                      <View style={styles.deviceCopy}>
+                        <Text style={styles.deviceName}>{device.name}</Text>
+                        <Text style={styles.noticeMeta}>{device.device_id}{device.board_id ? ` · Linked to ${boards.find((board) => board.board_id === device.board_id)?.name || device.board_id}` : " · No screen linked"}</Text>
+                        <Text style={styles.noticeMeta}>{device.is_active ? "Registered" : "Disabled"} · {device.last_seen_at ? `Last seen ${displayDate(device.last_seen_at)}` : "Awaiting first heartbeat"}</Text>
+                      </View>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${device.name} registration`}
+                        disabled={Boolean(busyAction)}
+                        onPress={() => confirmDeleteManagedDevice(device)}
+                        style={[styles.dangerOutlineButton, busyAction && styles.disabled]}
+                      >
+                        {deleting ? <ActivityIndicator size="small" color="#9c3932" /> : <Text style={styles.dangerOutlineText}>Delete</Text>}
+                      </TouchableOpacity>
+                    </View>
+                  );
+                }) : <Text style={styles.emptyText}>No managed ESP32 registrations.</Text>}
+              </>
+            ) : null}
 
             <SectionTitle title="Display board status" action="Refresh" onAction={loadDevices} />
             <View style={styles.chipRow}>
